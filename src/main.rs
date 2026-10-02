@@ -164,6 +164,19 @@ enum Commands {
 }
 
 fn main() -> anyhow::Result<()> {
+    let config = Config::from_env();
+    let log_level = config.log_level.as_str();
+
+    tracing_subscriber::fmt()
+        .json()
+        .with_max_level(match log_level {
+            "debug" => tracing::Level::DEBUG,
+            "warn" => tracing::Level::WARN,
+            "error" => tracing::Level::ERROR,
+            _ => tracing::Level::INFO,
+        })
+        .init();
+
     let cli = Cli::parse();
 
     match cli.command {
@@ -430,8 +443,8 @@ fn main() -> anyhow::Result<()> {
         Commands::Serve { addr } => {
             let config = Config::from_env();
             let addr: std::net::SocketAddr = addr.parse()?;
-            println!("HireBridge dashboard at http://{}", addr);
-            println!("Config: {:?}", config.to_map());
+            tracing::info!("HireBridge starting at {}", addr);
+            tracing::info!(config = ?config.to_map(), "configuration");
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(start_server(config.db_path, addr));
         }
