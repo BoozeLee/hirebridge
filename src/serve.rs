@@ -29,8 +29,7 @@ pub async fn start_server(db_path: String, addr: std::net::SocketAddr) {
     let api_stats = warp::path!("api" / "stats")
         .and(db_filter.clone())
         .map(|dp: String| {
-            let db = Database::new(&dp).unwrap();
-            warp::reply::json(&AnalyticsEngine::new(db).aggregate_pass_rate())
+            warp::reply::json(&AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate())
         });
 
     let api_candidates = warp::path!("api" / "candidates")
