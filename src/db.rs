@@ -10,6 +10,8 @@ pub struct Database {
 impl Database {
     pub fn new(path: &str) -> Result<Self> {
         let conn = Connection::open(path)?;
+        conn.execute("PRAGMA journal_mode=WAL", [])?;
+        conn.execute("PRAGMA busy_timeout=5000", [])?;
 
         conn.execute(
             "CREATE TABLE IF NOT EXISTS claims (
