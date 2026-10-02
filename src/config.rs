@@ -16,7 +16,7 @@ impl Config {
             db_path: env_or_default("HIREBRIDGE_DB_PATH", "hirebridge.db"),
             sandbox_dir: env_or_default("HIREBRIDGE_SANDBOX_DIR", "./sandbox"),
             claims_dir: env_or_default("HIREBRIDGE_CLAIMS_DIR", "./claims"),
-            server_addr: env_or_default("HIREBRIDGE_SERVER_ADDR", "127.0.0.1:8080"),
+            server_addr: env_or_default("HIREBRIDGE_SERVER_ADDR", "0.0.0.0:8080"),
             log_level: env_or_default("HIREBRIDGE_LOG_LEVEL", "info"),
             github_token: std::env::var("GITHUB_TOKEN").ok(),
             temp_dir: env_or_default("HIREBRIDGE_TEMP_DIR", "/tmp/hirebridge"),

@@ -158,8 +158,8 @@ enum Commands {
     },
     /// Start web dashboard server
     Serve {
-        #[arg(long, default_value = "127.0.0.1:8080")]
-        addr: String,
+        #[arg(long)]
+        addr: Option<String>,
     },
 }
 
@@ -442,7 +442,8 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Serve { addr } => {
             let config = Config::from_env();
-            let addr: std::net::SocketAddr = addr.parse()?;
+            let addr_str = addr.unwrap_or_else(|| config.server_addr.clone());
+            let addr: std::net::SocketAddr = addr_str.parse()?;
             tracing::info!("HireBridge starting at {}", addr);
             tracing::info!(config = ?config.to_map(), "configuration");
             let runtime = tokio::runtime::Runtime::new()?;

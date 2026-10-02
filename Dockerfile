@@ -1,6 +1,6 @@
 FROM rust:1.96-alpine AS builder
 
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates build-base
 
 WORKDIR /app
 COPY . .
@@ -12,6 +12,9 @@ FROM alpine:3.20
 RUN apk add --no-cache ca-certificates
 
 COPY --from=builder /app/target/release/hirebridge /usr/local/bin/hirebridge
+COPY --from=builder /app/web /app/web
+
+WORKDIR /app
 
 EXPOSE 8080
 

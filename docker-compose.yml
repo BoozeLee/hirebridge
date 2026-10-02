@@ -11,6 +11,7 @@ services:
       - HIREBRIDGE_CLAIMS_DIR=/app/data/claims
       - HIREBRIDGE_TEMP_DIR=/tmp/hirebridge
       - HIREBRIDGE_LOG_LEVEL=info
+      - HIREBRIDGE_SERVER_ADDR=0.0.0.0:8080
       - GITHUB_TOKEN=${GITHUB_TOKEN:-}
     restart: unless-stopped
 
