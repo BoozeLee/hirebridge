@@ -1,0 +1,18 @@
+services:
+  hirebridge:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - hirebridge-data:/app/data
+    environment:
+      - HIREBRIDGE_DB_PATH=/app/data/hirebridge.db
+      - HIREBRIDGE_SANDBOX_DIR=/app/data/sandbox
+      - HIREBRIDGE_CLAIMS_DIR=/app/data/claims
+      - HIREBRIDGE_TEMP_DIR=/tmp/hirebridge
+      - HIREBRIDGE_LOG_LEVEL=info
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+    restart: unless-stopped
+
+volumes:
+  hirebridge-data:
