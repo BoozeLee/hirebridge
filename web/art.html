@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HireBridge — AI Art Generator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem; }
+a { color: #58a6ff; text-decoration: none; }
+h1 { color: #58a6ff; margin-bottom: 0.5rem; }
+.subtitle { color: #8b949e; margin-bottom: 2rem; font-size: 0.9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.5rem; }
+.card h2 { color: #58a6ff; font-size: 1.1rem; margin-bottom: 0.75rem; }
+.stat .value { font-size: 2rem; font-weight: 700; color: #58a6ff; }
+.stat .label { font-size: 0.85rem; color: #8b949e; }
+input, button { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.9rem; }
+button { cursor: pointer; background: #238636; border-color: #238636; color: #fff; }
+button:hover { background: #2ea043; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.mt-1 { margin-top: 0.5rem; }
+.mt-2 { margin-top: 1rem; }
+#artGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 1rem; margin-top: 1rem; }
+#artGrid img { width: 100%; border-radius: 8px; border: 1px solid #30363d; background: #161b22; }
+.art-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+.art-card img { width: 100%; display: block; }
+.art-card .caption { padding: 0.5rem 0.75rem; font-size: 0.8rem; color: #8b949e; }
+.presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.presets button { font-size: 0.8rem; padding: 0.35rem 0.75rem; background: #21262d; border-color: #30363d; color: #c9d1d9; border-radius: 20px; }
+.presets button:hover { background: #30363d; }
+.badge { display: inline-block; background: #238636; color: #fff; font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; margin-left: 0.5rem; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<h1>HireBridge Art Generator <span class="badge">Pollinations.ai</span></h1>
+<p class="subtitle">Generate graphical assets for your hiring dashboard — no API keys, no backend, runs entirely in the browser on Linux.</p>
+
+<div class="grid">
+  <div class="card stat"><div class="value">0</div><div class="label">Images Generated</div></div>
+  <div class="card stat"><div class="value">Free</div><div class="label">Pollinations.ai Tier</div></div>
+  <div class="card stat"><div class="value">&lt;1s</div><div class="label">Avg Load Time</div></div>
+</div>
+
+<div class="card">
+  <h2>Generate Art</h2>
+  <input id="promptInput" placeholder="Describe the art you want..." style="width: 100%; max-width: 500px; margin-right: 0.5rem;">
+  <button onclick="generateArt()">Generate</button>
+  <button onclick="generateRandom()" class="mt-1" style="background:#1f6feb;">Random</button>
+
+  <div class="presets">
+    <button onclick="usePreset('professional headshot, corporate background, soft lighting')">Headshot</button>
+    <button onclick="usePreset('modern office workspace, clean desk, laptop, natural light')">Office</button>
+    <button onclick="usePreset('tech team collaboration, developers coding together')">Team</button>
+    <button onclick="usePreset('hiring verification, shield checkmark, secure digital identity')">Verification</button>
+    <button onclick="usePreset('skill competency chart, radar graph, professional development')">Skills</button>
+    <button onclick="usePreset('mentorship handshake, knowledge transfer, professional growth')">Mentorship</button>
+    <button onclick="usePreset('github contribution graph, code commits, developer activity')">GitHub</button>
+    <button onclick="usePreset('mission control center, mission board, strategic planning')">Mission</button>
+  </div>
+
+  <div id="artGrid" style="margin-top: 1rem;"></div>
+</div>
+
+<div class="card mt-2">
+  <h2>Dashboard Assets</h2>
+  <p style="font-size:0.85rem; color:#8b949e;">Use these pre-built prompts for HireBridge-specific imagery:</p>
+  <pre style="background:#0d1117; padding:1rem; border-radius:6px; overflow-x:auto; margin-top:0.5rem; font-size:0.8rem; color:#c9d1d9;" id="assetPrompts"></pre>
+</div>
+
+<script>
+let count = 0;
+const API_BASE = 'https://pollinations.ai';
+
+function usePreset(text) {
+  document.getElementById('promptInput').value = text;
+  generateArt();
+}
+
+function generateArt() {
+  const prompt = document.getElementById('promptInput').value.trim();
+  if (!prompt) return alert('Please enter a prompt!');
+  const img = document.createElement('img');
+  const encoded = encodeURIComponent(prompt);
+  img.src = `${API_BASE}/${encoded}?width=512&height=512&seed=${Math.floor(Math.random() * 100000)}`;
+  img.alt = prompt;
+  img.loading = 'lazy';
+  const card = document.createElement('div');
+  card.className = 'art-card';
+  card.innerHTML = `<div class="caption">${prompt}</div>`;
+  card.prepend(img);
+  document.getElementById('artGrid').prepend(card);
+  count++;
+  document.querySelector('.stat .value').textContent = count;
+}
+
+function generateRandom() {
+  const prompts = [
+    'professional developer coding on laptop, dark theme IDE, clean background',
+    'AI hiring dashboard interface, blue accent colors, modern UI',
+    'cybersecurity shield with checkmark, digital verification concept',
+    'team of engineers collaborating around whiteboard, agile sprint',
+    'GitHub contribution graph visualization, green squares on dark',
+    'rocket ship launching, mission accomplished, tech startup',
+    'skill tree radar chart, professional development growth',
+    'mentor and mentee handshake, knowledge transfer scene',
+    'hiring funnel visualization, candidate pipeline, data flow',
+    'Rust code on screen, terminal with green text, dark background',
+    'cloud infrastructure diagram, servers connected, network topology',
+    'candidate interview setup, video call on screen, professional',
+  ];
+  usePreset(prompts[Math.floor(Math.random() * prompts.length)]);
+}
+
+// Pre-built asset prompts for HireBridge
+document.getElementById('assetPrompts').textContent = `
+/* Hero banner for /serve */
+hero-banner: "Hiring verification dashboard, abstract network graph, blue and dark theme, wide format"
+
+/* Candidate card avatar placeholder */
+avatar: "professional headshot, circular crop, neutral background, soft lighting"
+
+/* Verification status icon */
+verified-icon: "shield checkmark, cybersecurity, verified badge, flat design"
+
+/* Team formation visual */
+team-visual: "team collaboration, diverse professionals, agile workspace"
+
+/* Mission evaluation graphic */
+mission-icon: "target bullseye, mission accomplished, strategic planning"
+
+/* GitHub integration illustration */
+github-illustration: "GitHub logo with contribution graph, code commits, developer activity"
+
+/* Learning path illustration */
+learning-path: "skill tree growth, educational path, professional development"
+
+/* Mentor matching visual */
+mentor-match: "handshake mentorship, knowledge transfer, professional connection"
+`;
+</script>
+</body>
+</html>
