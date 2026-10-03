@@ -12,6 +12,7 @@ All configuration is via environment variables. A `.env` file can be used with `
 | `HIREBRIDGE_SERVER_ADDR` | `127.0.0.1:8080` | Dashboard server address |
 | `HIREBRIDGE_LOG_LEVEL` | `info` | Log level (debug/info/warn/error) |
 | `HIREBRIDGE_TEMP_DIR` | `/tmp/hirebridge` | Temporary files directory |
+| `HIREBRIDGE_API_KEY` | — | When set, all dashboard routes except `/health` require an `Authorization: Bearer <key>` or `X-API-Key: <key>` header (empty value = auth off) |
 | `GITHUB_TOKEN` | — | GitHub API token (optional) |
 
 ## Docker Compose

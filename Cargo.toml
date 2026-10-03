@@ -22,7 +22,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 metrics = "0.24"
 metrics-exporter-prometheus = "0.15"
-warp = { version = "0.4", features = ["server"] }
+warp = { version = "0.4", features = ["server", "test"] }
 
 [dev-dependencies]
 criterion = "0.5"

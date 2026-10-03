@@ -6,8 +6,70 @@ use hirebridge::mission::{MissionEvaluator, Mission, MissionType, Difficulty};
 use hirebridge::profdev::{ProfessionalDevEngine, CompetencyProfile, SkillProficiency, SkillLevel, CompetencyGap};
 use hirebridge::github::GitHubClient;
 use hirebridge::verify::Verifier;
+use hirebridge::serve::routes;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
+
+fn test_routes(api_key: Option<&str>) -> impl warp::Filter<Extract = impl warp::Reply> + Clone {
+    // Leak the tempdir so the DB path stays valid for the lifetime of the filter.
+    let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+    let db_path = dir.path().join("auth-test.db").to_string_lossy().to_string();
+    let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
+        .build_recorder()
+        .handle();
+    routes(db_path, api_key.map(str::to_string), metrics)
+}
+
+#[tokio::test]
+async fn auth_locked_rejects_missing_and_wrong_key() {
+    let api = test_routes(Some("secret-key"));
+
+    let no_key = warp::test::request().path("/api/stats").reply(&api).await;
+    assert_eq!(no_key.status(), 401);
+
+    let wrong = warp::test::request()
+        .path("/api/stats")
+        .header("X-API-Key", "wrong")
+        .reply(&api)
+        .await;
+    assert_eq!(wrong.status(), 401);
+
+    let wrong_bearer = warp::test::request()
+        .path("/metrics")
+        .header("Authorization", "Bearer nope")
+        .reply(&api)
+        .await;
+    assert_eq!(wrong_bearer.status(), 401);
+}
+
+#[tokio::test]
+async fn auth_locked_accepts_correct_key_and_keeps_health_open() {
+    let api = test_routes(Some("secret-key"));
+
+    let via_header = warp::test::request()
+        .path("/api/stats")
+        .header("X-API-Key", "secret-key")
+        .reply(&api)
+        .await;
+    assert_eq!(via_header.status(), 200);
+
+    let via_bearer = warp::test::request()
+        .path("/api/stats")
+        .header("Authorization", "Bearer secret-key")
+        .reply(&api)
+        .await;
+    assert_eq!(via_bearer.status(), 200);
+
+    let health = warp::test::request().path("/health").reply(&api).await;
+    assert_eq!(health.status(), 200);
+}
+
+#[tokio::test]
+async fn auth_disabled_leaves_api_open() {
+    let api = test_routes(None);
+    let stats = warp::test::request().path("/api/stats").reply(&api).await;
+    assert_eq!(stats.status(), 200);
+}
 
 fn make_git_repo(dir: &Path) -> PathBuf {
     let run = |args: &[&str]| {
