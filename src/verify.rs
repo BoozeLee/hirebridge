@@ -1,7 +1,7 @@
 use crate::claim::{Claim, Evidence, VerificationResult, VerificationStatus};
 use crate::exec;
 use crate::metrics;
-use anyhow::Result;
+use anyhow::{bail, Result};
 use chrono::Utc;
 use std::path::Path;
 use std::time::Instant;
@@ -9,6 +9,23 @@ use tempfile::TempDir;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const CLONE_TIMEOUT_SECS: u64 = 120;
+
+/// Rejects a claim that has nothing to verify.
+///
+/// A claim with no commands used to fall through the empty verification loop
+/// with `all_passed` still true and come back `Pass`, so any claim in the
+/// database verified successfully without a single command being run. There is
+/// no honest result to report for "nothing was checked", so this is an error.
+pub fn require_verification_commands(claim: &Claim) -> Result<()> {
+    if claim.verification_commands.is_empty() {
+        bail!(
+            "claim {} has no verification commands, so there is nothing to verify; \
+             re-submit it with at least one --verify command",
+            claim.id
+        );
+    }
+    Ok(())
+}
 
 pub struct Verifier {
     timeout_seconds: u64,
@@ -50,6 +67,7 @@ impl Verifier {
     }
 
     fn verify_cloned(&self, claim: &Claim) -> Result<VerificationResult> {
+        require_verification_commands(claim)?;
         let temp_dir = TempDir::new()?;
         if let Some(url) = &claim.repo_url {
             if let Err(clone_err) = exec::clone_repo(url, temp_dir.path(), CLONE_TIMEOUT_SECS) {

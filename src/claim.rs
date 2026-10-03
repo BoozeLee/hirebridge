@@ -16,7 +16,7 @@ pub struct Claim {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct VerificationCommand {
     pub command: String,
     pub expected_output: Option<String>,
@@ -34,11 +34,29 @@ pub enum VerificationStatus {
 
 impl std::fmt::Display for VerificationStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            VerificationStatus::Pending => write!(f, "Pending"),
-            VerificationStatus::Pass => write!(f, "Pass"),
-            VerificationStatus::Fail => write!(f, "Fail"),
-            VerificationStatus::Unverifiable => write!(f, "Unverifiable"),
+        f.write_str(match self {
+            VerificationStatus::Pending => "Pending",
+            VerificationStatus::Pass => "Pass",
+            VerificationStatus::Fail => "Fail",
+            VerificationStatus::Unverifiable => "Unverifiable",
+        })
+    }
+}
+
+impl std::str::FromStr for VerificationStatus {
+    type Err = String;
+
+    /// Parses a persisted status. Refuses unknown strings rather than
+    /// defaulting, because a silently-defaulted status is how a claim loaded
+    /// from the database ended up reported as `Pass` when it was never
+    /// verified.
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "Pending" => Ok(VerificationStatus::Pending),
+            "Pass" => Ok(VerificationStatus::Pass),
+            "Fail" => Ok(VerificationStatus::Fail),
+            "Unverifiable" => Ok(VerificationStatus::Unverifiable),
+            other => Err(format!("unknown verification status {other:?}")),
         }
     }
 }
@@ -69,10 +87,22 @@ pub struct TamperResult {
 }
 
 impl Claim {
+    /// Ids must be unique, and a bare second-resolution timestamp is not: two
+    /// candidates claiming within the same second produced the same id and the
+    /// second INSERT died on the primary key, losing the claim behind a raw
+    /// SQLite error. Milliseconds plus a process-local counter makes a collision
+    /// require two claims in the same millisecond on the same host.
+    fn new_id(now: DateTime<Utc>) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        format!("claim-{}-{:x}", now.timestamp_millis(), seq)
+    }
+
     pub fn new(candidate_id: &str, claim_text: &str, repo_url: Option<&str>) -> Self {
         let now = Utc::now();
         let mut claim = Claim {
-            id: format!("claim-{}", now.timestamp()),
+            id: Self::new_id(now),
             candidate_id: candidate_id.to_string(),
             claim_text: claim_text.to_string(),
             repo_url: repo_url.map(|s| s.to_string()),
@@ -92,6 +122,14 @@ impl Claim {
         hasher.update(&self.claim_text);
         hasher.update(self.repo_url.clone().unwrap_or_default());
         hasher.update(&self.candidate_id);
+        // The commands decide what "verified" means, so they have to be inside
+        // the checksum: otherwise editing the checks of a stored claim leaves
+        // its checksum intact and nothing notices the claim now passes.
+        for cmd in &self.verification_commands {
+            hasher.update(&cmd.command);
+            hasher.update(cmd.expected_output.clone().unwrap_or_default());
+            hasher.update(cmd.timeout_seconds.to_string());
+        }
         hex::encode(hasher.finalize())
     }
 
@@ -101,5 +139,7 @@ impl Claim {
             expected_output: expected_output.map(|s| s.to_string()),
             timeout_seconds: timeout,
         });
+        // Recomputed here so the checksum can never lag the commands it covers.
+        self.checksum = self.compute_checksum();
     }
 }

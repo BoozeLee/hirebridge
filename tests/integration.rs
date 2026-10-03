@@ -78,6 +78,16 @@ fn has_bucket(body: &str, metric: &str, needle: &str, le: &str) -> bool {
         .any(|line| line.contains(needle) && line.contains(&bound))
 }
 
+/// Serialises "record my observations, then render" between the tests that
+/// read the shared recorder.
+///
+/// `PrometheusHandle::render` drains histograms before rendering, so two tests
+/// that record and render independently race: whichever renders first takes the
+/// other's samples. Holding this lock across record-then-render makes each
+/// render self-consistent. Observations other tests recorded before the lock was
+/// taken can still appear in the output, which every assertion here tolerates.
+static RENDER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[tokio::test]
 async fn auth_locked_rejects_missing_and_wrong_key() {
     let api = test_routes(Some("secret-key"));
@@ -394,6 +404,134 @@ fn record_verification_updates_claim_status() {
 }
 
 #[test]
+fn verification_commands_survive_a_database_round_trip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Database::new(&tmp.path().join("hb-test.db").to_string_lossy()).unwrap();
+    let mut claim = Claim::new("cand-roundtrip", "Round trip", Some("file:///repo"));
+    claim.add_command("cargo test", Some("test result: ok"), 90);
+    claim.add_command("grep -q TODO README.md", None, 5);
+    let submitted = claim.verification_commands.clone();
+    db.insert_claim(&claim).unwrap();
+
+    let loaded = db
+        .get_claim(&claim.id)
+        .unwrap()
+        .expect("claim must be findable");
+
+    assert_eq!(loaded.verification_commands, submitted);
+    assert_eq!(loaded.status, VerificationStatus::Pending);
+    assert_eq!(loaded.checksum, claim.checksum);
+}
+
+/// The defect this guards: verification commands were never persisted, so every
+/// reloaded claim had an empty command list and verified nothing.
+#[test]
+fn claim_without_verification_commands_is_refused_not_passed() {
+    let claim = Claim::new(
+        "cand-empty",
+        "I am the prime developer of the Linux kernel",
+        None,
+    );
+
+    let err = Verifier::new().verify(&claim).unwrap_err();
+
+    assert!(
+        err.to_string().contains("no verification commands"),
+        "expected an explicit refusal, got: {err}"
+    );
+}
+
+#[test]
+fn tamper_suite_refuses_a_claim_with_nothing_to_verify() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let claim = Claim::new(
+        "cand-tamper-empty",
+        "Nothing to check",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+
+    let err = TamperDetector::new().run_tamper_suite(&claim).unwrap_err();
+
+    assert!(
+        err.to_string().contains("no verification commands"),
+        "an inert suite must not report \"0/6 caught\"; got: {err}"
+    );
+}
+
+/// The defect this guards: `verify` looked claims up by candidate id filtered
+/// on `status = 'Pass'`, so a freshly submitted Pending claim was unreachable.
+#[test]
+fn a_pending_claim_is_reachable_by_its_own_id() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Database::new(&tmp.path().join("hb-test.db").to_string_lossy()).unwrap();
+    let mut claim = Claim::new(
+        "cand-pending",
+        "Fixture builds",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some("fixture"), 5);
+    db.insert_claim(&claim).unwrap();
+
+    let loaded = db
+        .get_claim(&claim.id)
+        .unwrap()
+        .expect("Pending claim must load");
+
+    assert_eq!(loaded.status, VerificationStatus::Pending);
+    assert_eq!(loaded.id, claim.id);
+    let result = Verifier::new().verify(&loaded).unwrap();
+    assert_eq!(result.status, VerificationStatus::Pass);
+    assert_eq!(result.evidence.len(), 1);
+    assert!(!result.evidence[0].output.trim().is_empty());
+}
+
+#[test]
+fn a_claim_checksum_changes_when_its_commands_change() {
+    // Without the commands inside the checksum, editing what a stored claim is
+    // checked against leaves its checksum intact and nothing notices.
+    let mut claim = Claim::new("cand-cover", "Checksum covers the checks", None);
+    claim.add_command("cargo test", Some("ok"), 60);
+    let with_test = claim.checksum.clone();
+
+    claim.add_command("grep -q TODO README.md", None, 5);
+    assert_ne!(with_test, claim.checksum);
+
+    let mut swapped = Claim::new("cand-cover", "Checksum covers the checks", None);
+    swapped.add_command("echo trivially-true", None, 5);
+    assert_ne!(
+        swapped.checksum, with_test,
+        "a command that proves nothing must not checksum the same as one that runs the tests"
+    );
+}
+
+#[test]
+fn an_unknown_verification_status_is_rejected_rather_than_defaulted() {
+    // The root cause of the "every claim came back Pass" behaviour: a status
+    // read out of the database that is not a known variant must fail, not
+    // silently become the default.
+    assert_eq!(
+        "Pass".parse::<VerificationStatus>().unwrap(),
+        VerificationStatus::Pass
+    );
+    assert_eq!(
+        "Pending".parse::<VerificationStatus>().unwrap(),
+        VerificationStatus::Pending
+    );
+    let err = "TotallyVerified"
+        .parse::<VerificationStatus>()
+        .expect_err("an unknown status must not parse");
+    assert!(err.contains("unknown verification status"), "got: {err}");
+    assert_ne!(
+        VerificationStatus::default(),
+        VerificationStatus::Pass,
+        "the default must not be Pass, or a missing status reads as verified"
+    );
+}
+
+#[test]
 fn aggregate_stats_reflect_recorded_claims() {
     use hirebridge::analytics::AnalyticsEngine;
 
@@ -427,6 +565,7 @@ async fn http_metrics_render_real_series_with_the_http_bucket_set() {
         assert_eq!(res.status(), 200, "/api/candidates should answer 200");
     }
 
+    let _guard = RENDER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let body = global_metrics().render();
     // `/api/candidates` is not touched by any other test in this binary, so the
     // delta below is exact rather than "at least".
@@ -453,14 +592,17 @@ async fn http_metrics_render_real_series_with_the_http_bucket_set() {
     );
 
     // Negative control: a route no request ever reached must have no series at
-    // all, otherwise "the counter moved" proves nothing.
+    // all, otherwise "the counter moved" proves nothing. The control is the
+    // POST variant of a route that IS exercised, so the control proves the
+    // absence is about the method that was never used and not about the route
+    // being unvisited by luck.
     assert_eq!(
         series_value(
             &body,
-            "http_requests_total{method=\"POST\",route=\"/api/github/sync\""
+            "http_requests_total{method=\"POST\",route=\"/api/stats\""
         ),
         None,
-        "an unvisited route must not have a series:\n{body}"
+        "a method+route combination no request used must not have a series:\n{body}"
     );
 }
 
@@ -483,6 +625,7 @@ fn verification_histogram_reports_gate_pass_and_fail_with_its_own_buckets() {
     failing.add_command("echo hi", None, 5);
 
     let verifier = Verifier::new();
+    let _guard = RENDER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(
         verifier.verify(&passing).unwrap().status,
         VerificationStatus::Pass
@@ -508,4 +651,43 @@ fn verification_histogram_reports_gate_pass_and_fail_with_its_own_buckets() {
             "the http histogram's 0.05 bound leaked into the verification histogram for {series}:\n{body}"
         );
     }
+}
+
+#[tokio::test]
+async fn github_sync_refuses_instead_of_claiming_a_sync_it_never_did() {
+    let routes = test_routes(None);
+
+    let response = warp::test::request()
+        .method("POST")
+        .path("/api/github/sync?candidate=octocat")
+        .reply(&routes)
+        .await;
+
+    assert_eq!(
+        response.status(),
+        501,
+        "an unimplemented sync must not answer 200"
+    );
+
+    let body = String::from_utf8(response.body().to_vec()).unwrap();
+    assert!(
+        !body.contains("\"synced\""),
+        "the response still claims a completed sync: {body}"
+    );
+    assert!(
+        body.contains("not_implemented"),
+        "the response must name its own status: {body}"
+    );
+}
+
+#[test]
+fn two_claims_in_the_same_second_get_different_ids() {
+    // A bare second-resolution timestamp made these collide, and the second
+    // INSERT then died on the primary key and lost the claim.
+    let first = Claim::new("c1", "same text", None);
+    let second = Claim::new("c2", "same text", None);
+    assert_ne!(
+        first.id, second.id,
+        "claims created in the same second must not share an id"
+    );
 }

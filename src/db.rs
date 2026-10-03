@@ -1,10 +1,56 @@
-use crate::claim::{Claim, Evidence, VerificationStatus};
+use crate::claim::{Claim, Evidence, VerificationCommand, VerificationStatus};
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, Error as SqlError, Result, Row};
 use serde_json;
+use std::str::FromStr;
 
 pub struct Database {
     conn: Connection,
+}
+
+/// Explicit column list. Positional `SELECT *` indexes broke silently when
+/// `verification_commands` was appended to the table by the migration below.
+const CLAIM_COLUMNS: &str = "id, candidate_id, claim_text, repo_url, status, \
+                            evidence, checksum, created_at, verification_commands";
+
+/// Builds a `Claim` from a row, parsing the persisted status and commands.
+///
+/// An unparseable status is an error rather than a default, because a defaulted
+/// status is indistinguishable from a verified one.
+fn claim_from_row(row: &Row<'_>) -> Result<Claim> {
+    let status_text: String = row.get("status")?;
+    let status =
+        VerificationStatus::from_str(&status_text).map_err(SqlError::InvalidParameterName)?;
+
+    let evidence_text: Option<String> = row.get("evidence")?;
+    let evidence: Vec<Evidence> = evidence_text
+        .as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default();
+
+    let commands_text: Option<String> = row.get("verification_commands")?;
+    let verification_commands: Vec<VerificationCommand> = commands_text
+        .as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default();
+
+    let created_at_text: String = row.get("created_at")?;
+    let created_at = DateTime::parse_from_rfc3339(&created_at_text)
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or(Utc::now());
+
+    Ok(Claim {
+        id: row.get("id")?,
+        candidate_id: row.get("candidate_id")?,
+        claim_text: row.get("claim_text")?,
+        repo_url: row.get("repo_url")?,
+        code_snippet: None,
+        verification_commands,
+        status,
+        evidence,
+        checksum: row.get("checksum")?,
+        created_at,
+    })
 }
 
 impl Database {
@@ -27,6 +73,11 @@ impl Database {
             [],
         )?;
 
+        // Migrations for databases created before verification commands were
+        // persisted. Without this the column silently defaulted to NULL and
+        // every reloaded claim verified zero commands and reported Pass.
+        Self::add_column_if_absent(&conn, "claims", "verification_commands", "TEXT")?;
+
         conn.execute(
             "CREATE TABLE IF NOT EXISTS candidates (
                 id TEXT PRIMARY KEY,
@@ -43,11 +94,31 @@ impl Database {
         Ok(Database { conn })
     }
 
+    fn add_column_if_absent(
+        conn: &Connection,
+        table: &str,
+        column: &str,
+        decl: &str,
+    ) -> Result<()> {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
+            params![table, column],
+            |row| row.get(0),
+        )?;
+        if exists == 0 {
+            // Table and column names are compile-time constants, never caller
+            // input, so the format! interpolation is not an injection surface.
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"))?;
+        }
+        Ok(())
+    }
+
     pub fn insert_claim(&self, claim: &Claim) -> Result<()> {
         let evidence_json = serde_json::to_string(&claim.evidence).unwrap_or_default();
+        let commands_json = serde_json::to_string(&claim.verification_commands).unwrap_or_default();
         self.conn.execute(
-            "INSERT INTO claims (id, candidate_id, claim_text, repo_url, status, evidence, checksum, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO claims (id, candidate_id, claim_text, repo_url, status, evidence, checksum, created_at, verification_commands)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 claim.id,
                 claim.candidate_id,
@@ -57,6 +128,7 @@ impl Database {
                 evidence_json,
                 claim.checksum,
                 claim.created_at.to_rfc3339(),
+                commands_json,
             ],
         )?;
         self.conn.execute(
@@ -93,34 +165,31 @@ impl Database {
         )
     }
 
-    pub fn get_verified_claims(&self, candidate_id: &str) -> Result<Vec<Claim>> {
+    /// Loads a single claim by its own id, whatever its status.
+    ///
+    /// Distinct from `get_verified_claims`, which is scoped to a candidate and
+    /// filtered on `Pass`. The verification and tamper paths need the
+    /// claim *before* it has been verified, so they must not go through a
+    /// `status = 'Pass'` filter.
+    pub fn get_claim(&self, claim_id: &str) -> Result<Option<Claim>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT * FROM claims WHERE candidate_id = ?1 AND status = 'Pass'")?;
-        let claims = stmt
-            .query_map([candidate_id], |row| {
-                let evidence_str: String = row.get(5)?;
-                let evidence: Vec<Evidence> =
-                    serde_json::from_str(&evidence_str).unwrap_or_default();
-                let created_at_str: String = row.get(7)?;
-                let created_at = DateTime::parse_from_rfc3339(&created_at_str)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or(Utc::now());
-                Ok(Claim {
-                    id: row.get(0)?,
-                    candidate_id: row.get(1)?,
-                    claim_text: row.get(2)?,
-                    repo_url: row.get(3)?,
-                    code_snippet: None,
-                    verification_commands: Vec::new(),
-                    status: VerificationStatus::Pass,
-                    evidence,
-                    checksum: row.get(6)?,
-                    created_at,
-                })
-            })?
-            .collect::<Result<Vec<_>>>()?;
+            .prepare(&format!("SELECT {CLAIM_COLUMNS} FROM claims WHERE id = ?1"))?;
+        let mut rows = stmt.query_map([claim_id], claim_from_row)?;
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
+    }
 
+    /// Claims belonging to a candidate whose verification passed.
+    pub fn get_verified_claims(&self, candidate_id: &str) -> Result<Vec<Claim>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {CLAIM_COLUMNS} FROM claims WHERE candidate_id = ?1 AND status = 'Pass'"
+        ))?;
+        let claims = stmt
+            .query_map([candidate_id], claim_from_row)?
+            .collect::<Result<Vec<_>>>()?;
         Ok(claims)
     }
 

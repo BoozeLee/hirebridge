@@ -145,14 +145,28 @@ pub fn routes(
             warp::reply::json(&analytics.candidate_scorecard(&id)).into_response()
         });
 
+    // This endpoint used to answer `{"status":"synced","commits":0,"prs":0}`
+    // without calling GitHub at all. A sync that reports success while doing
+    // nothing is worse than no sync: a reader concludes the candidate's
+    // history was checked and found empty. It now refuses, and says why.
+    // `GitHubClient` in src/github.rs is real but has no route to it, because
+    // wiring it needs a repo URL and a login that this endpoint never accepted.
     let api_github = warp::path!("api" / "github" / "sync")
         .and(warp::post())
         .and(warp::query::<HashMap<String, String>>())
         .map(|p: HashMap<String, String>| {
             let candidate = p.get("candidate").cloned().unwrap_or_default();
-            warp::reply::json(&serde_json::json!({
-                "candidate": candidate, "status": "synced", "commits": 0, "prs": 0
-            }))
+            warp::reply::with_status(
+                warp::reply::json(&serde_json::json!({
+                    "candidate": candidate,
+                    "status": "not_implemented",
+                    "detail": "GitHub sync is not implemented. No GitHub API call \
+                               was made and no candidate history was read. \
+                               Verify a claim with the CLI instead: \
+                               hirebridge verify <claim-id>",
+                })),
+                warp::http::StatusCode::NOT_IMPLEMENTED,
+            )
             .into_response()
         });
 

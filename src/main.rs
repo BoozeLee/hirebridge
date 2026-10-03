@@ -31,6 +31,16 @@ enum Commands {
         repo: Option<String>,
         #[arg(long)]
         candidate: String,
+        /// Command that proves the claim. Repeat for each check.
+        #[arg(long = "verify", value_name = "COMMAND")]
+        verify: Vec<String>,
+        /// Substring each command's output must contain, paired by position
+        /// with --verify. Omit to check exit codes only.
+        #[arg(long = "expect", value_name = "TEXT", requires = "verify")]
+        expect: Vec<String>,
+        /// Per-command timeout in seconds.
+        #[arg(long, default_value = "60")]
+        timeout: u64,
     },
     /// Verify a claim
     Verify {
@@ -172,13 +182,32 @@ fn main() -> anyhow::Result<()> {
             text,
             repo,
             candidate,
+            verify,
+            expect,
+            timeout,
         } => {
+            if expect.len() > verify.len() {
+                anyhow::bail!(
+                    "--expect was given {} time(s) but --verify {} time(s); \
+                     each --expect pairs with the --verify at the same position",
+                    expect.len(),
+                    verify.len()
+                );
+            }
             let config = Config::from_env();
             let mut claim = Claim::new(&candidate, &text, repo.as_deref());
+            for (i, command) in verify.iter().enumerate() {
+                claim.add_command(command, expect.get(i).map(|s| s.as_str()), timeout);
+            }
             claim.status = VerificationStatus::Pending;
             let db = Database::new(&config.db_path)?;
             db.insert_claim(&claim)?;
             println!("Claim submitted: {}", claim.id);
+            println!(
+                "  {} verification command(s) will run; verify it with: hirebridge verify {}",
+                claim.verification_commands.len(),
+                claim.id
+            );
         }
         Commands::Verify {
             claim_id,
@@ -187,12 +216,12 @@ fn main() -> anyhow::Result<()> {
             let config = Config::from_env();
             let verifier = Verifier::new();
             let db = Database::new(&config.db_path)?;
-            let claims = db.get_verified_claims(&claim_id)?;
-            if claims.is_empty() {
-                eprintln!("Claim not found: {}", claim_id);
-                return Ok(());
-            }
-            let result = verifier.verify(&claims[0])?;
+            // By claim id and at any status: the claim is still Pending here,
+            // so a status='Pass' filter could never find it.
+            let claim = db
+                .get_claim(&claim_id)?
+                .ok_or_else(|| anyhow::anyhow!("Claim not found: {claim_id}"))?;
+            let result = verifier.verify(&claim)?;
             println!("Verification result: {:?}", result.status);
             for evidence in &result.evidence {
                 println!(
@@ -203,8 +232,8 @@ fn main() -> anyhow::Result<()> {
                 );
             }
             let evidence_json = serde_json::to_string(&result.evidence).unwrap_or_default();
-            db.record_verification(&claim_id, &result.status.to_string(), &evidence_json)?;
-            println!("Result recorded for claim {}", claim_id);
+            db.record_verification(&claim.id, &result.status.to_string(), &evidence_json)?;
+            println!("Result recorded for claim {}", claim.id);
         }
         Commands::Claims {
             candidate,
@@ -238,12 +267,10 @@ fn main() -> anyhow::Result<()> {
         Commands::Tamper { claim_id } => {
             let detector = TamperDetector::new();
             let db = Database::new(&Config::from_env().db_path)?;
-            let claims = db.get_verified_claims(&claim_id)?;
-            if claims.is_empty() {
-                eprintln!("Claim not found: {}", claim_id);
-                return Ok(());
-            }
-            let result = detector.run_tamper_suite(&claims[0])?;
+            let claim = db
+                .get_claim(&claim_id)?
+                .ok_or_else(|| anyhow::anyhow!("Claim not found: {claim_id}"))?;
+            let result = detector.run_tamper_suite(&claim)?;
             println!(
                 "Tamper suite: {}/{} mutations caught",
                 result.caught, result.total

@@ -138,6 +138,11 @@ impl TamperDetector {
             .repo_url
             .as_ref()
             .context("tamper suite requires a repo_url")?;
+        // Without this guard the suite reported "0/6 mutations caught" on every
+        // command-less claim: verification never fails, so nothing is ever
+        // caught, and the number reads like a real result instead of an
+        // inapplicable one.
+        crate::verify::require_verification_commands(claim)?;
         let temp_dir = tempfile::tempdir().context("Failed to create temp dir")?;
         exec::clone_repo(url, temp_dir.path(), 120)?;
 
