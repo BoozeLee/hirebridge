@@ -78,12 +78,39 @@ pub struct VerificationResult {
     pub timestamp: DateTime<Utc>,
 }
 
+/// What the tamper suite actually did, as separate counts.
+///
+/// The old struct had one denominator. It counted a mutation whose target file
+/// did not exist the same as one the tamperer outsmarted, so a suite that
+/// changed nothing at all printed "0/6 mutations caught" — a number that reads
+/// as six defeats. Keeping `applied` and `inapplicable` apart is what makes
+/// the headline mean something, and `undetected` separates "the gate held" from
+/// "the gate was never looking at that file".
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TamperResult {
+    /// Mutations attempted.
     pub total: usize,
+    /// Mutations that actually changed the working tree.
+    pub applied: usize,
+    /// Applied mutations the gate caught (verification flipped to Fail).
     pub caught: usize,
-    pub missed: usize,
-    pub pass_rate: f64,
+    /// Mutations whose target was not in the state the mutation needed, so
+    /// nothing changed. These are not detections and not defeats.
+    pub inapplicable: usize,
+    /// Applied mutations the gate did not catch: the claim's verification
+    /// commands do not read whatever the mutation touched.
+    pub undetected: usize,
+}
+
+impl TamperResult {
+    /// Share of applied mutations the gate caught. Only meaningful when
+    /// `applied > 0`, which `run_tamper_suite` refuses to return otherwise.
+    pub fn detection_rate(&self) -> f64 {
+        if self.applied == 0 {
+            return 0.0;
+        }
+        self.caught as f64 / self.applied as f64
+    }
 }
 
 impl Claim {

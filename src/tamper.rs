@@ -2,72 +2,71 @@ use crate::claim::{Claim, TamperResult, VerificationStatus};
 use crate::exec;
 use crate::metrics;
 use crate::verify::Verifier;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+/// Every mutation costs one full verification pass, so the target list is
+/// capped. An uncapped list over a large repo turns a check into a long
+/// clone-and-rerun, and the extra passes would not change the verdict.
+const MAX_MUTATION_TARGETS: usize = 3;
+
+// A corrupted file is truncated to zero bytes rather than overwritten with a
+// marker string.
+//
+// A fixed marker looked neutral and was not: the first end-to-end run of this
+// suite claimed `--expect hirebridge`, and the marker read "[hirebridge] this
+// file was replaced by the tamper suite", so corrupting a file left the
+// expected substring sitting in it and the gate passed. That reports a defeat
+// for a tamper that did not work, which is the same class of lie this suite
+// exists to remove. Truncation cannot contain any token, so a corruption is
+// either caught or honestly counted as undetected.
+
+/// A change to the working tree that a tamperer could plausibly make.
+///
+/// Every variant names a concrete path, and `apply` reports whether it changed
+/// anything. The previous six mutations each hardcoded a path from a single
+/// Rust layout and swallowed every failure with `.ok()`, so on any other repo
+/// all six were silent no-ops that the suite then counted as defeats.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mutation {
-    RemoveLine {
-        path: PathBuf,
-        line_number: usize,
-    },
-    ChangeString {
-        path: PathBuf,
-        from: String,
-        to: String,
-    },
-    DeleteFile {
-        path: PathBuf,
-    },
-    AddFakeOutput {
-        path: PathBuf,
-        content: String,
-    },
-    TamperChecksum {
-        path: PathBuf,
-    },
-    SilenceFailure {
-        path: PathBuf,
-    },
+    DeleteFile { path: PathBuf },
+    CorruptFile { path: PathBuf },
 }
 
 impl Mutation {
-    pub fn apply(&self) {
+    /// The file this mutation targets, for reporting.
+    pub fn target(&self) -> &Path {
         match self {
-            Mutation::RemoveLine { path, line_number } => {
-                if let Ok(content) = fs::read_to_string(path) {
-                    let lines: Vec<&str> = content.lines().collect();
-                    if *line_number < lines.len() {
-                        let mut new_lines = lines.clone();
-                        new_lines.remove(*line_number);
-                        fs::write(path, new_lines.join("\n")).ok();
-                    }
+            Mutation::DeleteFile { path } | Mutation::CorruptFile { path } => path,
+        }
+    }
+
+    /// Applies the mutation, returning whether it changed the working tree.
+    ///
+    /// A `false` is information, not a failure: it means the target was not in
+    /// the state this mutation needed. Callers count that separately instead of
+    /// letting it masquerade as a missed detection. A genuine I/O error is
+    /// still an error, because silently continuing past one would hide a
+    /// broken working tree.
+    pub fn apply(&self) -> Result<bool> {
+        match self {
+            Mutation::DeleteFile { path } => match fs::remove_file(path) {
+                Ok(()) => Ok(true),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(e) => Err(e).with_context(|| format!("failed to delete {}", path.display())),
+            },
+            Mutation::CorruptFile { path } => {
+                let original =
+                    fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+                if original.is_empty() {
+                    return Ok(false);
                 }
-            }
-            Mutation::ChangeString { path, from, to } => {
-                if let Ok(content) = fs::read_to_string(path) {
-                    let new_content = content.replace(from, to);
-                    fs::write(path, new_content).ok();
-                }
-            }
-            Mutation::DeleteFile { path } => {
-                fs::remove_file(path).ok();
-            }
-            Mutation::AddFakeOutput { path, content } => {
-                fs::write(path, content).ok();
-            }
-            Mutation::TamperChecksum { path } => {
-                if let Ok(content) = fs::read_to_string(path) {
-                    let tampered = format!("{}TAMPERED", content);
-                    fs::write(path, tampered).ok();
-                }
-            }
-            Mutation::SilenceFailure { path } => {
-                if let Ok(content) = fs::read_to_string(path) {
-                    let new_content = content.replace("exit 1", "exit 0");
-                    fs::write(path, new_content).ok();
-                }
+                fs::write(path, b"")
+                    .with_context(|| format!("failed to truncate {}", path.display()))?;
+                Ok(true)
             }
         }
     }
@@ -86,34 +85,27 @@ impl TamperDetector {
         TamperDetector
     }
 
-    pub fn seed_mutations(&self, repo_path: &Path) -> Vec<Mutation> {
-        vec![
-            Mutation::RemoveLine {
-                path: repo_path.join("src/main.rs"),
-                line_number: 42,
-            },
-            Mutation::ChangeString {
-                path: repo_path.join("src/main.rs"),
-                from: "PASS".to_string(),
-                to: "FAIL".to_string(),
-            },
-            Mutation::DeleteFile {
-                path: repo_path.join("Cargo.toml"),
-            },
-            Mutation::AddFakeOutput {
-                path: repo_path.join("tests/output.txt"),
-                content: "FAKE OUTPUT".to_string(),
-            },
-            Mutation::TamperChecksum {
-                path: repo_path.join("checksums.json"),
-            },
-            Mutation::SilenceFailure {
-                path: repo_path.join("src/lib.rs"),
-            },
-        ]
+    /// Mutations aimed at files `repo_path` actually tracks.
+    ///
+    /// The targets come from `git ls-files`, so a mutation is never built
+    /// against a path the repo does not have. That is what makes `inapplicable`
+    /// an anomaly rather than the normal case.
+    pub fn seed_mutations(&self, repo_path: &Path) -> Result<Vec<Mutation>> {
+        let tracked = exec::git_tracked_files(repo_path)?;
+        Ok(tracked
+            .iter()
+            .take(MAX_MUTATION_TARGETS)
+            .flat_map(|relative| {
+                let path = repo_path.join(relative);
+                [
+                    Mutation::DeleteFile { path: path.clone() },
+                    Mutation::CorruptFile { path },
+                ]
+            })
+            .collect())
     }
 
-    /// Runs the six-mutation suite against `claim`'s repo and reports it as the
+    /// Runs the mutation suite against `claim`'s repo and reports it as the
     /// `tamper` metric layer. Each `verify_against` call below is
     /// intentionally uninstrumented, so this one measurement covers the suite
     /// rather than multiplying the gate's count.
@@ -121,8 +113,8 @@ impl TamperDetector {
         let started = Instant::now();
         let result = self.run_suite(claim);
         let outcome = match &result {
-            Ok(suite) if suite.total == 0 => metrics::Outcome::Error,
-            Ok(suite) if suite.caught == suite.total => metrics::Outcome::Pass,
+            Ok(suite) if suite.applied == 0 => metrics::Outcome::Error,
+            Ok(suite) if suite.caught == suite.applied => metrics::Outcome::Pass,
             Ok(_) => metrics::Outcome::Fail,
             Err(_) => metrics::Outcome::Error,
         };
@@ -130,7 +122,7 @@ impl TamperDetector {
         result
     }
 
-    /// Clones the claim's repo once, applies each mutation, re-verifies the
+    /// Clones the claim's repo once, mutates one file at a time, re-verifies the
     /// mutated working tree, and counts a mutation as caught when the
     /// verification flips to Fail. The tree is restored via git between runs.
     fn run_suite(&self, claim: &Claim) -> Result<TamperResult> {
@@ -148,24 +140,53 @@ impl TamperDetector {
 
         let verifier = Verifier::new();
         let repo_path = temp_dir.path().to_path_buf();
-        let mutations = self.seed_mutations(&repo_path);
+
+        // A mutation result only means something measured against a repo that
+        // passed to begin with. Without this baseline a "caught" could just be
+        // a repo failing for unrelated reasons, and an "undetected" could be a
+        // repo that was already broken before anyone touched it.
+        let baseline = verifier.verify_against(claim, &repo_path)?;
+        if baseline.status != VerificationStatus::Pass {
+            bail!(
+                "tamper suite needs a repo that passes verification before any mutation; claim {} \
+                 reports {} on the pristine clone, so no mutation result would be interpretable",
+                claim.id,
+                baseline.status
+            );
+        }
+
+        let mutations = self.seed_mutations(&repo_path)?;
         let total = mutations.len();
-        let mut caught = 0;
+        let mut caught = 0usize;
+        let mut applied = 0usize;
+        let mut inapplicable = 0usize;
 
         for mutation in &mutations {
-            mutation.apply();
-            let result = verifier.verify_against(claim, &repo_path)?;
-            if result.status == VerificationStatus::Fail {
-                caught += 1;
+            if mutation.apply()? {
+                applied += 1;
+                let result = verifier.verify_against(claim, &repo_path)?;
+                if result.status == VerificationStatus::Fail {
+                    caught += 1;
+                }
+            } else {
+                inapplicable += 1;
             }
             exec::git_restore(&repo_path)?;
         }
 
+        if applied == 0 {
+            bail!(
+                "tamper suite applied none of its {total} mutations: every tracked file was \
+                 already in the state each mutation needed, so this run tested nothing"
+            );
+        }
+
         Ok(TamperResult {
             total,
+            applied,
             caught,
-            missed: total - caught,
-            pass_rate: caught as f64 / total as f64,
+            inapplicable,
+            undetected: applied - caught,
         })
     }
 }

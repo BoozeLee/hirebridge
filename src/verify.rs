@@ -16,12 +16,31 @@ const CLONE_TIMEOUT_SECS: u64 = 120;
 /// with `all_passed` still true and come back `Pass`, so any claim in the
 /// database verified successfully without a single command being run. There is
 /// no honest result to report for "nothing was checked", so this is an error.
+///
+/// The empty-expectation check lives here rather than in `Claim::add_command`
+/// because a claim loaded from the database never passes through that method,
+/// so validating there would miss every persisted command. `--expect ""` makes
+/// `output.contains(expected)` trivially true, which silently reduces the
+/// command to an exit-code check while it still reads like a content assertion.
 pub fn require_verification_commands(claim: &Claim) -> Result<()> {
     if claim.verification_commands.is_empty() {
         bail!(
             "claim {} has no verification commands, so there is nothing to verify; \
              re-submit it with at least one --verify command",
             claim.id
+        );
+    }
+    if let Some(cmd) = claim
+        .verification_commands
+        .iter()
+        .find(|cmd| cmd.expected_output.as_deref() == Some(""))
+    {
+        bail!(
+            "claim {} command {:?} expects an empty string, which every output contains; \
+             that command can never fail on its output. Pass --expect <TEXT>, or drop \
+             --expect to check the exit code alone",
+            claim.id,
+            cmd.command
         );
     }
     Ok(())

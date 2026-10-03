@@ -108,6 +108,26 @@ pub fn clone_repo(url: &str, dest: &Path, timeout_secs: u64) -> Result<()> {
     Ok(())
 }
 
+/// Paths git tracks in `repo`, relative to its root.
+///
+/// The tamper suite uses this to aim at files the repo actually has. Guessing
+/// paths instead produced mutations that silently changed nothing and were then
+/// reported as missed detections. Going through git rather than a directory
+/// walk also skips build output and anything .gitignore excludes, which are not
+/// part of what a candidate is claiming.
+pub fn git_tracked_files(repo: &Path) -> Result<Vec<String>> {
+    let (stdout, exit_code, _) = run_timed("git ls-files", repo, 30)?;
+    if exit_code != 0 {
+        bail!("git ls-files failed in {}", repo.display());
+    }
+    Ok(stdout
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
 /// Restores `repo` to HEAD state: discards modifications and removes untracked files.
 pub fn git_restore(repo: &Path) -> Result<()> {
     for args in [vec!["checkout", "--", "."], vec!["clean", "-fdq"]] {

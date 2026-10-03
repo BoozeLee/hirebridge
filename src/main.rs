@@ -272,9 +272,23 @@ fn main() -> anyhow::Result<()> {
                 .ok_or_else(|| anyhow::anyhow!("Claim not found: {claim_id}"))?;
             let result = detector.run_tamper_suite(&claim)?;
             println!(
-                "Tamper suite: {}/{} mutations caught",
-                result.caught, result.total
+                "Tamper suite: caught {caught} of {applied} applied mutations ({rate:.0}% detection)",
+                caught = result.caught,
+                applied = result.applied,
+                rate = result.detection_rate() * 100.0,
             );
+            println!("  attempted:         {}", result.total);
+            println!(
+                "  inapplicable:     {} (target already in the mutated state)",
+                result.inapplicable
+            );
+            println!("  went undetected: {}", result.undetected);
+            if result.undetected > 0 {
+                println!(
+                    "  the claim's verification commands do not read every tracked file, so \
+                     tampering with the rest of the repo would go unnoticed"
+                );
+            }
         }
         Commands::Compare {
             candidate_a,

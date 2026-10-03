@@ -7,7 +7,7 @@ use hirebridge::profdev::{
     CompetencyGap, CompetencyProfile, ProfessionalDevEngine, SkillLevel, SkillProficiency,
 };
 use hirebridge::serve::routes;
-use hirebridge::tamper::TamperDetector;
+use hirebridge::tamper::{Mutation, TamperDetector};
 use hirebridge::verify::Verifier;
 use metrics_exporter_prometheus::PrometheusHandle;
 use std::path::{Path, PathBuf};
@@ -140,6 +140,13 @@ async fn auth_disabled_leaves_api_open() {
 }
 
 fn make_git_repo(dir: &Path) -> PathBuf {
+    make_git_repo_with(dir, &[("Cargo.toml", "[package]\nname = \"fixture\"\n")])
+}
+
+/// Same as `make_git_repo` but lets the caller choose the tracked files, so a
+/// test can aim the tamper suite at a repo whose tracked files and verification
+/// commands do or do not line up.
+fn make_git_repo_with(dir: &Path, files: &[(&str, &str)]) -> PathBuf {
     let run = |args: &[&str]| {
         let status = std::process::Command::new("git")
             .args(args)
@@ -154,7 +161,9 @@ fn make_git_repo(dir: &Path) -> PathBuf {
     };
     std::fs::create_dir_all(dir).unwrap();
     run(&["init", "-q"]);
-    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"fixture\"\n").unwrap();
+    for (path, contents) in files {
+        std::fs::write(dir.join(path), contents).unwrap();
+    }
     run(&["add", "."]);
     run(&["commit", "-q", "-m", "init"]);
     dir.to_path_buf()
@@ -187,12 +196,47 @@ fn verification_status_default_is_pending() {
     assert_eq!(VerificationStatus::default(), VerificationStatus::Pending);
 }
 
+/// Mutations are now seeded from what git actually tracks, so the count follows
+/// the repo instead of a hardcoded list. The old suite aimed at a fixed Rust
+/// layout and counted every miss as a detection failure, which is how a repo it
+/// had never touched printed "0/6 mutations caught".
 #[test]
-fn tamper_detector_seeds_six_mutations() {
+fn tamper_detector_seeds_two_mutations_per_tracked_file_up_to_the_cap() {
     let detector = TamperDetector::new();
-    let repo_path = PathBuf::from("/tmp/test-repo");
-    let mutations = detector.seed_mutations(&repo_path);
-    assert_eq!(mutations.len(), 6);
+
+    let one = tempfile::tempdir().unwrap();
+    make_git_repo(one.path());
+    let mutations = detector.seed_mutations(one.path()).unwrap();
+    assert_eq!(
+        mutations.len(),
+        2,
+        "one tracked file yields delete + corrupt"
+    );
+    assert!(mutations.iter().all(|m| m.target().ends_with("Cargo.toml")));
+
+    let two = tempfile::tempdir().unwrap();
+    make_git_repo_with(
+        two.path(),
+        &[
+            ("Cargo.toml", "[package]\nname = \"fixture\"\n"),
+            ("notes.md", "also tracked\n"),
+        ],
+    );
+    assert_eq!(detector.seed_mutations(two.path()).unwrap().len(), 4);
+
+    let many = tempfile::tempdir().unwrap();
+    make_git_repo_with(
+        many.path(),
+        &[
+            ("a.txt", "a\n"),
+            ("b.txt", "b\n"),
+            ("c.txt", "c\n"),
+            ("d.txt", "d\n"),
+            ("e.txt", "e\n"),
+        ],
+    );
+    // Capped: every mutation costs a full verification pass over a cloned repo.
+    assert_eq!(detector.seed_mutations(many.path()).unwrap().len(), 6);
 }
 
 #[test]
@@ -371,7 +415,7 @@ fn verify_passes_against_real_local_repo() {
 }
 
 #[test]
-fn tamper_suite_catches_mutations_and_restores_repo() {
+fn tamper_suite_catches_every_mutation_it_actually_applied() {
     let repo = tempfile::tempdir().unwrap();
     make_git_repo(repo.path());
     let mut claim = Claim::new(
@@ -382,10 +426,200 @@ fn tamper_suite_catches_mutations_and_restores_repo() {
     claim.add_command("cat Cargo.toml", Some("fixture"), 5);
 
     let result = TamperDetector::new().run_tamper_suite(&claim).unwrap();
-    assert_eq!(result.total, 6);
-    // Exactly the Cargo.toml deletion flips verification; if restore between
-    // mutations were broken, every later mutation would also count as caught.
-    assert_eq!(result.caught, 1, "caught: {caught}", caught = result.caught);
+
+    // One tracked file yields exactly two mutations: delete it and corrupt it.
+    // Both change something, so `applied` equals `total` and nothing is
+    // silently skipped -- that is the invariant the old `.ok()`-swallowing
+    // mutations violated.
+    assert_eq!(result.total, 2);
+    assert_eq!(
+        result.applied, 2,
+        "every mutation must land on a tracked file"
+    );
+    assert_eq!(result.inapplicable, 0);
+    // Deleting Cargo.toml makes `cat` fail; corrupting it removes "fixture".
+    assert_eq!(result.caught, 2, "caught: {caught}", caught = result.caught);
+    assert_eq!(result.undetected, 0);
+    assert_eq!(result.detection_rate(), 1.0);
+}
+
+/// Regression: a corruption that overwrote the file with a fixed marker string
+/// left the expected substring inside the corrupted file, so the gate passed and
+/// the suite reported a defeat for a tamper that never worked. Found by running
+/// the release binary against `--expect hirebridge` while the marker read
+/// "[hirebridge] this file was replaced by the tamper suite".
+#[test]
+fn a_corruption_cannot_leave_the_expected_token_in_the_file_it_corrupts() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo_with(
+        repo.path(),
+        &[("Cargo.toml", "[package]\nname = \"hirebridge\"\n")],
+    );
+    let mut claim = Claim::new(
+        "cand-marker",
+        "Tamper target named after the tool itself",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    // The expected token is the tool's own name, which is exactly what a
+    // marker-based corruption used to write into the file.
+    claim.add_command("cat Cargo.toml", Some("hirebridge"), 5);
+
+    let result = TamperDetector::new().run_tamper_suite(&claim).unwrap();
+
+    assert_eq!(result.applied, 2);
+    assert_eq!(
+        result.caught, 2,
+        "truncating a file must not accidentally satisfy a substring check"
+    );
+    assert_eq!(result.undetected, 0);
+}
+
+/// A repo whose tracked files are NOT all read by the verification commands is
+/// the case the old single-denominator report hid: two mutations were caught and
+/// two passed unnoticed, but the old output could only say "0/6" or a rate whose
+/// denominator included files the gate never looked at.
+#[test]
+fn tamper_suite_separates_caught_from_undetected_when_commands_miss_files() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo_with(
+        repo.path(),
+        &[
+            ("Cargo.toml", "[package]\nname = \"fixture\"\n"),
+            ("notes.md", "nothing here is checked\n"),
+        ],
+    );
+    let mut claim = Claim::new(
+        "cand-tamper-miss",
+        "Tamper target with an unread file",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some("fixture"), 5);
+
+    let result = TamperDetector::new().run_tamper_suite(&claim).unwrap();
+
+    assert_eq!(result.total, 4);
+    assert_eq!(result.applied, 4);
+    assert_eq!(
+        result.caught, 2,
+        "only the Cargo.toml mutations are visible"
+    );
+    assert_eq!(result.undetected, 2, "notes.md mutations pass unnoticed");
+    assert_eq!(result.detection_rate(), 0.5);
+}
+
+/// A mutation the suite never landed must never be counted as evidence about the
+/// gate's strength. This is the negative control for `apply` reporting honestly.
+#[test]
+fn a_mutation_reports_whether_it_actually_landed() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let missing = Mutation::DeleteFile {
+        path: repo.path().join("not-tracked.txt"),
+    };
+
+    assert!(
+        !missing.apply().unwrap(),
+        "deleting a file that is not there changed nothing"
+    );
+
+    let corrupt = Mutation::CorruptFile {
+        path: repo.path().join("Cargo.toml"),
+    };
+    assert!(
+        corrupt.apply().unwrap(),
+        "a first corruption changes the file"
+    );
+    assert_eq!(
+        std::fs::metadata(repo.path().join("Cargo.toml"))
+            .unwrap()
+            .len(),
+        0,
+        "a corruption must leave nothing of the original content behind"
+    );
+    assert!(
+        !corrupt.apply().unwrap(),
+        "corrupting an already-corrupt file changed nothing"
+    );
+
+    // Corrupting a file that is not there is an I/O error, not an inapplicable
+    // mutation: something is wrong with the working tree and the suite must say
+    // so instead of quietly scoring it as a pass.
+    let corrupt_missing = Mutation::CorruptFile {
+        path: repo.path().join("not-tracked.txt"),
+    };
+    assert!(
+        corrupt_missing.apply().is_err(),
+        "a real I/O error must not be reported as 'nothing changed'"
+    );
+
+    let present = Mutation::DeleteFile {
+        path: repo.path().join("Cargo.toml"),
+    };
+    assert!(
+        present.apply().unwrap(),
+        "deleting a file that exists must report that it landed"
+    );
+    assert!(!repo.path().join("Cargo.toml").exists());
+}
+
+/// The defect this guards: the suite used to score mutations against repos that
+/// failed verification before anyone touched them, so a "caught" could just be a
+/// pre-existing failure and an "undetected" could be a repo that was already
+/// broken.
+#[test]
+fn tamper_suite_refuses_a_repo_that_does_not_pass_before_any_mutation() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut claim = Claim::new(
+        "cand-tamper-baseline",
+        "Claims something the repo does not contain",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some("never-written-string"), 5);
+
+    let err = TamperDetector::new().run_tamper_suite(&claim).unwrap_err();
+
+    assert!(
+        err.to_string().contains("before any mutation"),
+        "expected a baseline refusal, got: {err}"
+    );
+}
+
+/// A repo with no tracked files has nothing to mutate. The claim below verifies
+/// with a command that reads no file, so the baseline passes and the run reaches
+/// the "applied none" guard -- which is the case the old suite rendered as
+/// "0/6 mutations caught".
+#[test]
+fn tamper_suite_refuses_to_report_a_rate_over_zero_applied_mutations() {
+    let empty = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(empty.path())
+            .env("GIT_AUTHOR_NAME", "hb-test")
+            .env("GIT_AUTHOR_EMAIL", "hb-test@example.com")
+            .env("GIT_COMMITTER_NAME", "hb-test")
+            .env("GIT_COMMITTER_EMAIL", "hb-test@example.com")
+            .status()
+            .expect("git should spawn");
+        assert!(status.success(), "git {:?} failed", args);
+    };
+    run(&["init", "-q"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "empty"]);
+
+    let mut claim = Claim::new(
+        "cand-tamper-vacuous",
+        "Verified without reading any file",
+        Some(&format!("file://{}", empty.path().display())),
+    );
+    claim.add_command("echo ok", Some("ok"), 5);
+
+    let err = TamperDetector::new().run_tamper_suite(&claim).unwrap_err();
+
+    assert!(
+        err.to_string().contains("applied none of its"),
+        "expected an explicit refusal over zero applied mutations, got: {err}"
+    );
 }
 
 #[test]
@@ -438,6 +672,65 @@ fn claim_without_verification_commands_is_refused_not_passed() {
     assert!(
         err.to_string().contains("no verification commands"),
         "expected an explicit refusal, got: {err}"
+    );
+}
+
+/// `--expect ""` makes `output.contains("")` trivially true, so the command
+/// silently degrades to an exit-code check while still reading like a content
+/// assertion. It must be refused rather than quietly accepted.
+#[test]
+fn a_command_expecting_the_empty_string_is_refused() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut claim = Claim::new(
+        "cand-blank-expect",
+        "Tamper target",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some(""), 5);
+
+    let err = Verifier::new().verify(&claim).unwrap_err();
+    assert!(
+        err.to_string().contains("expects an empty string"),
+        "expected an explicit refusal, got: {err}"
+    );
+
+    // The tamper path shares the same gate, so it must refuse too.
+    let tamper_err = TamperDetector::new().run_tamper_suite(&claim).unwrap_err();
+    assert!(
+        tamper_err.to_string().contains("expects an empty string"),
+        "expected the tamper suite to refuse as well, got: {tamper_err}"
+    );
+}
+
+/// A command with no `--expect` at all is a legitimate exit-code-only check and
+/// must keep working; the refusal above is about the empty string, not about
+/// having no expectation.
+#[test]
+fn a_command_with_no_expected_output_still_verifies_on_its_exit_code() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut claim = Claim::new(
+        "cand-exit-only",
+        "Exit-code-only claim",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", None, 5);
+
+    let verified = Verifier::new().verify(&claim).unwrap();
+    assert_eq!(verified.status, VerificationStatus::Pass);
+
+    let failing = Claim::new(
+        "cand-exit-only-fail",
+        "Exit-code-only claim that fails",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    let mut failing = failing;
+    failing.add_command("cat not-there.toml", None, 5);
+    assert_eq!(
+        Verifier::new().verify(&failing).unwrap().status,
+        VerificationStatus::Fail,
+        "an exit-code-only command must still be able to fail"
     );
 }
 
