@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
-use std::time::Instant;
-use anyhow::{Result, Context};
-use crate::claim::{VerificationStatus, Evidence};
+use crate::claim::{Evidence, VerificationStatus};
 use crate::exec;
+use anyhow::{Context, Result};
 use chrono::Utc;
+use std::path::Path;
+use std::time::Instant;
 
 pub struct Task {
     pub id: String,
@@ -33,16 +33,12 @@ pub struct TaskResult {
 }
 
 pub struct Harness {
-    sandbox_dir: PathBuf,
     timeout_seconds: u64,
 }
 
 impl Harness {
-    pub fn new(sandbox_dir: &str, timeout_seconds: u64) -> Self {
-        Harness {
-            sandbox_dir: PathBuf::from(sandbox_dir),
-            timeout_seconds,
-        }
+    pub fn new(timeout_seconds: u64) -> Self {
+        Harness { timeout_seconds }
     }
 
     pub fn execute_task(&self, task: &Task, candidate_id: &str) -> Result<TaskResult> {
@@ -97,7 +93,11 @@ impl Harness {
         Ok(TaskResult {
             task_id: task.id.clone(),
             candidate_id: candidate_id.to_string(),
-            status: if all_passed { VerificationStatus::Pass } else { VerificationStatus::Fail },
+            status: if all_passed {
+                VerificationStatus::Pass
+            } else {
+                VerificationStatus::Fail
+            },
             evidence,
             duration_seconds: duration,
             checksum: String::new(),
@@ -105,7 +105,7 @@ impl Harness {
         })
     }
 
-    fn run_command(&self, command: &str, cwd: &PathBuf) -> Result<Evidence> {
+    fn run_command(&self, command: &str, cwd: &Path) -> Result<Evidence> {
         let (output, exit_code) = exec::run_timed(command, cwd, self.timeout_seconds)?;
 
         Ok(Evidence {

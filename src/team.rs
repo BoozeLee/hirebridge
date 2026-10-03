@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use crate::claim::{VerificationStatus, Evidence};
+use crate::claim::Evidence;
 use chrono::Utc;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct TeamMember {
@@ -48,6 +48,12 @@ pub struct TeamBuilder {
     challenges: Vec<TeamChallenge>,
 }
 
+impl Default for TeamBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TeamBuilder {
     pub fn new() -> Self {
         TeamBuilder {
@@ -70,7 +76,10 @@ impl TeamBuilder {
 
         // Filter by required skills
         candidates.retain(|m| {
-            challenge.required_skills.iter().all(|skill| m.skills.contains(skill))
+            challenge
+                .required_skills
+                .iter()
+                .all(|skill| m.skills.contains(skill))
         });
 
         if candidates.len() < challenge.min_members {
@@ -78,7 +87,7 @@ impl TeamBuilder {
         }
 
         // Sort by collaboration score (highest first)
-        candidates.sort_by(|a, b| b.collaboration_score.cmp(&a.collaboration_score));
+        candidates.sort_by_key(|member| std::cmp::Reverse(member.collaboration_score));
 
         // Select top candidates up to max_members
         let selected: Vec<TeamMember> = candidates
@@ -93,7 +102,7 @@ impl TeamBuilder {
         // Assign roles based on skills and leadership score
         let mut role_assignment = HashMap::new();
         for member in &selected {
-            let role = self.assign_role(member, &challenge);
+            let role = self.assign_role(member, challenge);
             role_assignment.insert(member.candidate_id.clone(), role);
         }
 
@@ -112,19 +121,25 @@ impl TeamBuilder {
             return 0.0;
         }
 
-        let avg_collaboration = members.iter()
+        let avg_collaboration = members
+            .iter()
             .map(|m| m.collaboration_score as f64)
-            .sum::<f64>() / members.len() as f64;
+            .sum::<f64>()
+            / members.len() as f64;
 
-        let avg_leadership = members.iter()
+        let avg_leadership = members
+            .iter()
             .map(|m| m.leadership_score as f64)
-            .sum::<f64>() / members.len() as f64;
+            .sum::<f64>()
+            / members.len() as f64;
 
         // Diversity bonus: different communication styles increase compatibility
-        let styles: Vec<&CommunicationStyle> = members.iter()
-            .map(|m| &m.communication_style)
-            .collect();
-        let unique_styles = styles.iter().collect::<std::collections::HashSet<_>>().len();
+        let styles: Vec<&CommunicationStyle> =
+            members.iter().map(|m| &m.communication_style).collect();
+        let unique_styles = styles
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len();
         let diversity_bonus = (unique_styles as f64 / styles.len() as f64) * 0.2;
 
         (avg_collaboration * 0.5 + avg_leadership * 0.3 + 50.0 * 0.2) / 100.0 + diversity_bonus

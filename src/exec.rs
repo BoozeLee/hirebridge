@@ -31,7 +31,11 @@ fn wait_with_timeout(
                 if let Some(mut p) = child.stderr.take() {
                     let _ = p.read_to_string(&mut stderr);
                 }
-                return Ok(Output { stdout, stderr, exit_code: code });
+                return Ok(Output {
+                    stdout,
+                    stderr,
+                    exit_code: code,
+                });
             }
             None if Instant::now() >= deadline => {
                 let _ = child.kill();
@@ -88,21 +92,14 @@ pub fn clone_repo(url: &str, dest: &Path, timeout_secs: u64) -> Result<()> {
         format!("[hirebridge] git clone timed out after {}s", timeout_secs),
     )?;
     if out.exit_code != 0 {
-        bail!(
-            "git clone failed for {}: {}",
-            url,
-            out.stderr.trim()
-        );
+        bail!("git clone failed for {}: {}", url, out.stderr.trim());
     }
     Ok(())
 }
 
 /// Restores `repo` to HEAD state: discards modifications and removes untracked files.
 pub fn git_restore(repo: &Path) -> Result<()> {
-    for args in [
-        vec!["checkout", "--", "."],
-        vec!["clean", "-fdq"],
-    ] {
+    for args in [vec!["checkout", "--", "."], vec!["clean", "-fdq"]] {
         let status = Command::new("git")
             .arg("-C")
             .arg(repo)

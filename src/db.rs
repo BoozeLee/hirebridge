@@ -1,7 +1,7 @@
-use rusqlite::{Connection, Result, params};
-use crate::claim::{Claim, VerificationStatus, Evidence};
-use serde_json;
+use crate::claim::{Claim, Evidence, VerificationStatus};
 use chrono::{DateTime, Utc};
+use rusqlite::{params, Connection, Result};
+use serde_json;
 
 pub struct Database {
     conn: Connection,
@@ -59,10 +59,34 @@ impl Database {
                 claim.created_at.to_rfc3339(),
             ],
         )?;
+        self.conn.execute(
+            "INSERT INTO candidates (id, claims_count) VALUES (?1, 1)
+             ON CONFLICT(id) DO UPDATE SET claims_count = claims_count + 1",
+            params![claim.candidate_id],
+        )?;
         Ok(())
     }
 
-    pub fn record_verification(&self, claim_id: &str, status: &str, evidence_json: &str) -> Result<usize> {
+    pub fn record_verification(
+        &self,
+        claim_id: &str,
+        status: &str,
+        evidence_json: &str,
+    ) -> Result<usize> {
+        let candidate_row = self.conn.query_row(
+            "SELECT candidate_id FROM claims WHERE id = ?1",
+            [claim_id],
+            |row| row.get::<_, String>(0),
+        );
+        if let Ok(candidate_id) = candidate_row {
+            let counter = if status == "Pass" {
+                "pass_count"
+            } else {
+                "fail_count"
+            };
+            let sql = format!("UPDATE candidates SET {counter} = {counter} + 1 WHERE id = ?1");
+            self.conn.execute(&sql, params![candidate_id])?;
+        }
         self.conn.execute(
             "UPDATE claims SET status = ?2, evidence = ?3 WHERE id = ?1",
             params![claim_id, status, evidence_json],
@@ -70,39 +94,46 @@ impl Database {
     }
 
     pub fn get_verified_claims(&self, candidate_id: &str) -> Result<Vec<Claim>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT * FROM claims WHERE candidate_id = ?1 AND status = 'Pass'"
-        )?;
-        let claims = stmt.query_map([candidate_id], |row| {
-            let evidence_str: String = row.get(5)?;
-            let evidence: Vec<Evidence> = serde_json::from_str(&evidence_str).unwrap_or_default();
-            let created_at_str: String = row.get(7)?;
-            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or(Utc::now());
-            Ok(Claim {
-                id: row.get(0)?,
-                candidate_id: row.get(1)?,
-                claim_text: row.get(2)?,
-                repo_url: row.get(3)?,
-                code_snippet: None,
-                verification_commands: Vec::new(),
-                status: VerificationStatus::Pass,
-                evidence,
-                checksum: row.get(6)?,
-                created_at,
-            })
-        })?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT * FROM claims WHERE candidate_id = ?1 AND status = 'Pass'")?;
+        let claims = stmt
+            .query_map([candidate_id], |row| {
+                let evidence_str: String = row.get(5)?;
+                let evidence: Vec<Evidence> =
+                    serde_json::from_str(&evidence_str).unwrap_or_default();
+                let created_at_str: String = row.get(7)?;
+                let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                    .map(|dt| dt.with_timezone(&Utc))
+                    .unwrap_or(Utc::now());
+                Ok(Claim {
+                    id: row.get(0)?,
+                    candidate_id: row.get(1)?,
+                    claim_text: row.get(2)?,
+                    repo_url: row.get(3)?,
+                    code_snippet: None,
+                    verification_commands: Vec::new(),
+                    status: VerificationStatus::Pass,
+                    evidence,
+                    checksum: row.get(6)?,
+                    created_at,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
 
         Ok(claims)
     }
 
     pub fn get_candidate_stats(&self, candidate_id: &str) -> Result<(i64, i64, i64)> {
-        let mut stmt = self.conn.prepare(
-            "SELECT claims_count, pass_count, fail_count FROM candidates WHERE id = ?1"
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT claims_count, pass_count, fail_count FROM candidates WHERE id = ?1")?;
         let stats = stmt.query_row([candidate_id], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
         });
 
         match stats {
@@ -112,22 +143,24 @@ impl Database {
     }
 
     pub fn get_all_candidates(&self) -> Result<Vec<serde_json::Value>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, claims_count, pass_count, fail_count FROM candidates"
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(serde_json::json!({
-                "id": row.get::<_, String>(0)?,
-                "claims_count": row.get::<_, i64>(1)?,
-                "pass_count": row.get::<_, i64>(2)?,
-                "fail_count": row.get::<_, i64>(3)?,
-                "pass_rate": if row.get::<_, i64>(1)? > 0 {
-                    row.get::<_, i64>(2)? as f64 / row.get::<_, i64>(1)? as f64 * 100.0
-                } else {
-                    0.0
-                }
-            }))
-        })?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, claims_count, pass_count, fail_count FROM candidates")?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(serde_json::json!({
+                    "id": row.get::<_, String>(0)?,
+                    "claims_count": row.get::<_, i64>(1)?,
+                    "pass_count": row.get::<_, i64>(2)?,
+                    "fail_count": row.get::<_, i64>(3)?,
+                    "pass_rate": if row.get::<_, i64>(1)? > 0 {
+                        row.get::<_, i64>(2)? as f64 / row.get::<_, i64>(1)? as f64 * 100.0
+                    } else {
+                        0.0
+                    }
+                }))
+            })?
+            .collect::<Result<Vec<_>>>()?;
         Ok(rows)
     }
 }

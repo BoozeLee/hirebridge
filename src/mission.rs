@@ -1,7 +1,7 @@
-use anyhow::{Result, Context};
-use std::collections::HashMap;
-use crate::claim::{VerificationStatus, Evidence};
+use crate::claim::{Evidence, VerificationStatus};
+use anyhow::{Context, Result};
 use chrono::Utc;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct Mission {
@@ -48,6 +48,12 @@ pub struct MissionEvaluator {
     missions: HashMap<String, Mission>,
 }
 
+impl Default for MissionEvaluator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MissionEvaluator {
     pub fn new() -> Self {
         MissionEvaluator {
@@ -59,7 +65,12 @@ impl MissionEvaluator {
         self.missions.insert(mission.id.clone(), mission);
     }
 
-    pub fn evaluate(&self, mission_id: &str, candidate_id: &str, candidate_output: &str) -> Result<MissionResult> {
+    pub fn evaluate(
+        &self,
+        mission_id: &str,
+        candidate_id: &str,
+        candidate_output: &str,
+    ) -> Result<MissionResult> {
         let mission = self.missions.get(mission_id).context("Mission not found")?;
 
         let mut success_criteria_met = Vec::new();
@@ -77,15 +88,18 @@ impl MissionEvaluator {
             }
         }
 
-        let passed = !success_criteria_met.is_empty()
-            && failure_criteria_met.is_empty();
+        let passed = !success_criteria_met.is_empty() && failure_criteria_met.is_empty();
 
         let adaptive_challenge = self.check_adaptive_challenge(mission, candidate_output);
 
         Ok(MissionResult {
             mission_id: mission_id.to_string(),
             candidate_id: candidate_id.to_string(),
-            status: if passed { VerificationStatus::Pass } else { VerificationStatus::Fail },
+            status: if passed {
+                VerificationStatus::Pass
+            } else {
+                VerificationStatus::Fail
+            },
             evidence: vec![Evidence {
                 command: format!("evaluate-mission --mission {}", mission_id),
                 output: format!(
@@ -107,7 +121,10 @@ impl MissionEvaluator {
 
     fn check_adaptive_challenge(&self, mission: &Mission, candidate_output: &str) -> bool {
         // Trigger adaptive challenge if candidate is performing well
-        mission.success_criteria.iter().any(|c| candidate_output.contains(c))
+        mission
+            .success_criteria
+            .iter()
+            .any(|c| candidate_output.contains(c))
             && candidate_output.len() > 100
     }
 

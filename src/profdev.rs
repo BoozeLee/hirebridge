@@ -88,6 +88,12 @@ pub struct ProfessionalDevEngine {
     mentors: Vec<Mentor>,
 }
 
+impl Default for ProfessionalDevEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProfessionalDevEngine {
     pub fn new() -> Self {
         let resources = vec![
@@ -170,8 +176,16 @@ impl ProfessionalDevEngine {
                 id: "mentor-001".to_string(),
                 name: "Alice Chen".to_string(),
                 skills: vec![
-                    SkillProficiency { name: "Rust".to_string(), level: SkillLevel::Expert, years_experience: 6.0 },
-                    SkillProficiency { name: "TypeScript".to_string(), level: SkillLevel::Advanced, years_experience: 4.0 },
+                    SkillProficiency {
+                        name: "Rust".to_string(),
+                        level: SkillLevel::Expert,
+                        years_experience: 6.0,
+                    },
+                    SkillProficiency {
+                        name: "TypeScript".to_string(),
+                        level: SkillLevel::Advanced,
+                        years_experience: 4.0,
+                    },
                 ],
                 years_experience: 8,
                 availability: vec!["Monday".to_string(), "Wednesday".to_string()],
@@ -181,8 +195,16 @@ impl ProfessionalDevEngine {
                 id: "mentor-002".to_string(),
                 name: "Bob Martinez".to_string(),
                 skills: vec![
-                    SkillProficiency { name: "Python".to_string(), level: SkillLevel::Expert, years_experience: 7.0 },
-                    SkillProficiency { name: "DevOps".to_string(), level: SkillLevel::Advanced, years_experience: 5.0 },
+                    SkillProficiency {
+                        name: "Python".to_string(),
+                        level: SkillLevel::Expert,
+                        years_experience: 7.0,
+                    },
+                    SkillProficiency {
+                        name: "DevOps".to_string(),
+                        level: SkillLevel::Advanced,
+                        years_experience: 5.0,
+                    },
                 ],
                 years_experience: 10,
                 availability: vec!["Tuesday".to_string(), "Thursday".to_string()],
@@ -192,9 +214,21 @@ impl ProfessionalDevEngine {
                 id: "mentor-003".to_string(),
                 name: "Carol Singh".to_string(),
                 skills: vec![
-                    SkillProficiency { name: "Architecture".to_string(), level: SkillLevel::Expert, years_experience: 9.0 },
-                    SkillProficiency { name: "GraphQL".to_string(), level: SkillLevel::Advanced, years_experience: 3.0 },
-                    SkillProficiency { name: "Database".to_string(), level: SkillLevel::Advanced, years_experience: 5.0 },
+                    SkillProficiency {
+                        name: "Architecture".to_string(),
+                        level: SkillLevel::Expert,
+                        years_experience: 9.0,
+                    },
+                    SkillProficiency {
+                        name: "GraphQL".to_string(),
+                        level: SkillLevel::Advanced,
+                        years_experience: 3.0,
+                    },
+                    SkillProficiency {
+                        name: "Database".to_string(),
+                        level: SkillLevel::Advanced,
+                        years_experience: 5.0,
+                    },
                 ],
                 years_experience: 12,
                 availability: vec!["Friday".to_string(), "Monday".to_string()],
@@ -246,11 +280,7 @@ impl ProfessionalDevEngine {
     fn level_difference(&self, current: &SkillLevel, required: &SkillLevel) -> u8 {
         let current_val = self.level_value(current);
         let required_val = self.level_value(required);
-        if required_val > current_val {
-            required_val - current_val
-        } else {
-            0
-        }
+        required_val.saturating_sub(current_val)
     }
 
     fn level_value(&self, level: &SkillLevel) -> u8 {
@@ -262,16 +292,16 @@ impl ProfessionalDevEngine {
         }
     }
 
-    pub fn recommend_learning(
-        &self,
-        gaps: &[CompetencyGap],
-    ) -> Vec<MicroLearningResource> {
+    pub fn recommend_learning(&self, gaps: &[CompetencyGap]) -> Vec<MicroLearningResource> {
         let mut resources = Vec::new();
         for gap in gaps {
-            let matching: Vec<&MicroLearningResource> = self.learning_resources
+            let matching: Vec<&MicroLearningResource> = self
+                .learning_resources
                 .iter()
                 .filter(|r| r.skill_name == gap.skill_name)
-                .filter(|r| self.level_value(&r.difficulty) <= self.level_value(&gap.required_level))
+                .filter(|r| {
+                    self.level_value(&r.difficulty) <= self.level_value(&gap.required_level)
+                })
                 .collect();
             resources.extend(matching.into_iter().cloned());
         }
@@ -295,15 +325,14 @@ impl ProfessionalDevEngine {
         }
     }
 
-    pub fn find_mentors(
-        &self,
-        gaps: &[CompetencyGap],
-    ) -> Vec<MentorshipMatch> {
+    pub fn find_mentors(&self, gaps: &[CompetencyGap]) -> Vec<MentorshipMatch> {
         let gap_skills: Vec<String> = gaps.iter().map(|g| g.skill_name.clone()).collect();
         let mut matches = Vec::new();
 
         for mentor in &self.mentors {
-            let shared: Vec<String> = mentor.skills.iter()
+            let shared: Vec<String> = mentor
+                .skills
+                .iter()
                 .filter(|s| gap_skills.contains(&s.name))
                 .map(|s| s.name.clone())
                 .collect();
@@ -316,7 +345,8 @@ impl ProfessionalDevEngine {
             let experience_bonus = (mentor.years_experience as f64 / 20.0).min(0.3);
             let match_score = (skill_score * 0.7 + experience_bonus).min(1.0);
 
-            let covered_gaps: Vec<CompetencyGap> = gaps.iter()
+            let covered_gaps: Vec<CompetencyGap> = gaps
+                .iter()
                 .filter(|g| shared.contains(&g.skill_name))
                 .cloned()
                 .collect();

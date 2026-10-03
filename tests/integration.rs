@@ -1,19 +1,25 @@
-use hirebridge::claim::{Claim, VerificationStatus, Evidence};
+use hirebridge::claim::{Claim, VerificationStatus};
 use hirebridge::db::Database;
 use hirebridge::exec;
-use hirebridge::tamper::TamperDetector;
-use hirebridge::mission::{MissionEvaluator, Mission, MissionType, Difficulty};
-use hirebridge::profdev::{ProfessionalDevEngine, CompetencyProfile, SkillProficiency, SkillLevel, CompetencyGap};
 use hirebridge::github::GitHubClient;
-use hirebridge::verify::Verifier;
+use hirebridge::mission::{Difficulty, Mission, MissionEvaluator, MissionType};
+use hirebridge::profdev::{
+    CompetencyGap, CompetencyProfile, ProfessionalDevEngine, SkillLevel, SkillProficiency,
+};
 use hirebridge::serve::routes;
+use hirebridge::tamper::TamperDetector;
+use hirebridge::verify::Verifier;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 fn test_routes(api_key: Option<&str>) -> impl warp::Filter<Extract = impl warp::Reply> + Clone {
     // Leak the tempdir so the DB path stays valid for the lifetime of the filter.
     let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-    let db_path = dir.path().join("auth-test.db").to_string_lossy().to_string();
+    let db_path = dir
+        .path()
+        .join("auth-test.db")
+        .to_string_lossy()
+        .to_string();
     let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
         .build_recorder()
         .handle();
@@ -94,8 +100,16 @@ fn make_git_repo(dir: &Path) -> PathBuf {
 
 #[test]
 fn claim_compute_checksum_is_deterministic() {
-    let c1 = Claim::new("cand-1", "I know Rust", Some("https://github.com/test/repo"));
-    let c2 = Claim::new("cand-1", "I know Rust", Some("https://github.com/test/repo"));
+    let c1 = Claim::new(
+        "cand-1",
+        "I know Rust",
+        Some("https://github.com/test/repo"),
+    );
+    let c2 = Claim::new(
+        "cand-1",
+        "I know Rust",
+        Some("https://github.com/test/repo"),
+    );
     assert_eq!(c1.checksum, c2.checksum);
 }
 
@@ -152,7 +166,9 @@ fn mission_evaluator_fails_on_failure_criterion() {
         failure_criteria: vec!["failed".to_string()],
     };
     evaluator.add_mission(mission);
-    let result = evaluator.evaluate("test-mission-2", "cand-1", "completed but failed").unwrap();
+    let result = evaluator
+        .evaluate("test-mission-2", "cand-1", "completed but failed")
+        .unwrap();
     assert_eq!(result.status, VerificationStatus::Fail);
 }
 
@@ -161,52 +177,62 @@ fn profdev_analyzes_gaps_correctly() {
     let engine = ProfessionalDevEngine::new();
     let candidate = CompetencyProfile {
         candidate_id: "cand-1".to_string(),
-        skills: vec![
-            SkillProficiency { name: "Rust".to_string(), level: SkillLevel::Advanced, years_experience: 3.0 },
-        ],
+        skills: vec![SkillProficiency {
+            name: "Rust".to_string(),
+            level: SkillLevel::Advanced,
+            years_experience: 3.0,
+        }],
         experience_years: 4.0,
         certifications: vec![],
         role_target: "Engineer".to_string(),
     };
     let required = vec![
-        SkillProficiency { name: "Rust".to_string(), level: SkillLevel::Expert, years_experience: 5.0 },
-        SkillProficiency { name: "Python".to_string(), level: SkillLevel::Intermediate, years_experience: 2.0 },
+        SkillProficiency {
+            name: "Rust".to_string(),
+            level: SkillLevel::Expert,
+            years_experience: 5.0,
+        },
+        SkillProficiency {
+            name: "Python".to_string(),
+            level: SkillLevel::Intermediate,
+            years_experience: 2.0,
+        },
     ];
     let gaps = engine.analyze_gaps(&candidate, &required);
     assert_eq!(gaps.len(), 2);
-    assert!(gaps.iter().any(|g| g.skill_name == "Rust" && g.gap_magnitude == 1));
-    assert!(gaps.iter().any(|g| g.skill_name == "Python" && g.gap_magnitude == 3));
+    assert!(gaps
+        .iter()
+        .any(|g| g.skill_name == "Rust" && g.gap_magnitude == 1));
+    assert!(gaps
+        .iter()
+        .any(|g| g.skill_name == "Python" && g.gap_magnitude == 3));
 }
 
 #[test]
 fn profdev_recommends_learning_for_gaps() {
     let engine = ProfessionalDevEngine::new();
-    let gaps = vec![
-        CompetencyGap {
-            skill_name: "Rust".to_string(),
-            required_level: SkillLevel::Intermediate,
-            current_level: SkillLevel::Beginner,
-            gap_magnitude: 2,
-        },
-    ];
+    let gaps = vec![CompetencyGap {
+        skill_name: "Rust".to_string(),
+        required_level: SkillLevel::Intermediate,
+        current_level: SkillLevel::Beginner,
+        gap_magnitude: 2,
+    }];
     let resources = engine.recommend_learning(&gaps);
-    assert!(resources.len() > 0);
+    assert!(!resources.is_empty());
     assert!(resources.iter().all(|r| r.skill_name == "Rust"));
 }
 
 #[test]
 fn profdev_finds_mentors_for_gap_skills() {
     let engine = ProfessionalDevEngine::new();
-    let gaps = vec![
-        CompetencyGap {
-            skill_name: "Rust".to_string(),
-            required_level: SkillLevel::Advanced,
-            current_level: SkillLevel::Beginner,
-            gap_magnitude: 2,
-        },
-    ];
+    let gaps = vec![CompetencyGap {
+        skill_name: "Rust".to_string(),
+        required_level: SkillLevel::Advanced,
+        current_level: SkillLevel::Beginner,
+        gap_magnitude: 2,
+    }];
     let matches = engine.find_mentors(&gaps);
-    assert!(matches.len() > 0);
+    assert!(!matches.is_empty());
     assert!(matches[0].match_score > 0.0);
 }
 
@@ -221,10 +247,7 @@ fn github_client_repo_path_parses_url() {
         client.repo_path("git@github.com:org/project.git"),
         "org/project"
     );
-    assert_eq!(
-        client.repo_path("https://github.com/foo/bar"),
-        "foo/bar"
-    );
+    assert_eq!(client.repo_path("https://github.com/foo/bar"), "foo/bar");
 }
 
 #[test]
@@ -247,7 +270,11 @@ fn run_timed_kills_hanging_command() {
 
 #[test]
 fn verify_fails_when_clone_fails() {
-    let mut claim = Claim::new("cand-clone", "I built this repo", Some("file:///nonexistent/hb-nope"));
+    let mut claim = Claim::new(
+        "cand-clone",
+        "I built this repo",
+        Some("file:///nonexistent/hb-nope"),
+    );
     claim.add_command("echo hi", None, 5);
     let result = Verifier::new().verify(&claim).unwrap();
     assert_eq!(result.status, VerificationStatus::Fail);
@@ -265,7 +292,12 @@ fn verify_passes_against_real_local_repo() {
     );
     claim.add_command("cat Cargo.toml", Some("fixture"), 5);
     let result = Verifier::new().verify(&claim).unwrap();
-    assert_eq!(result.status, VerificationStatus::Pass, "evidence: {:?}", result.evidence);
+    assert_eq!(
+        result.status,
+        VerificationStatus::Pass,
+        "evidence: {:?}",
+        result.evidence
+    );
 }
 
 #[test]
@@ -293,12 +325,32 @@ fn record_verification_updates_claim_status() {
     let claim = Claim::new("cand-persist", "Persisted claim", None);
     db.insert_claim(&claim).unwrap();
 
-    let updated = db
-        .record_verification(&claim.id, "Pass", "[]")
-        .unwrap();
+    let updated = db.record_verification(&claim.id, "Pass", "[]").unwrap();
     assert_eq!(updated, 1, "exactly one row should update");
 
     let verified = db.get_verified_claims("cand-persist").unwrap();
     assert_eq!(verified.len(), 1);
     assert_eq!(verified[0].id, claim.id);
+}
+
+#[test]
+fn aggregate_stats_reflect_recorded_claims() {
+    use hirebridge::analytics::AnalyticsEngine;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Database::new(&tmp.path().join("hb-stats.db").to_string_lossy()).unwrap();
+    let mut a = Claim::new("cand-a", "I know Rust", None);
+    let mut b = Claim::new("cand-b", "I know Go", None);
+    b.id.push_str("-b");
+    a.id.push_str("-a");
+    db.insert_claim(&a).unwrap();
+    db.insert_claim(&b).unwrap();
+    db.record_verification(&a.id, "Pass", "[]").unwrap();
+
+    let stats = AnalyticsEngine::new(db).aggregate_pass_rate();
+    assert_eq!(stats.total_candidates, 2);
+    assert_eq!(stats.total_claims, 2);
+    assert_eq!(stats.total_passes, 1);
+    assert_eq!(stats.total_fails, 0);
+    assert!((stats.overall_pass_rate - 50.0).abs() < 1e-9);
 }

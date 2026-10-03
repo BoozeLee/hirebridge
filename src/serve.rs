@@ -1,8 +1,8 @@
-use std::collections::HashMap;
-use sha2::{Digest, Sha256};
-use warp::{Filter, Reply};
-use crate::db::Database;
 use crate::analytics::AnalyticsEngine;
+use crate::db::Database;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use warp::{Filter, Reply};
 
 #[derive(Debug)]
 struct Unauthorized;
@@ -17,29 +17,33 @@ fn sha256_hex(value: &str) -> String {
 /// `Authorization: Bearer <key>` or `X-API-Key: <key>` header.
 /// Compares SHA-256 digests so the check does not short-circuit on length
 /// or first mismatching byte.
-fn auth_filter(api_key: Option<String>) -> impl Filter<Extract = (), Error = warp::Rejection> + Clone {
+fn auth_filter(
+    api_key: Option<String>,
+) -> impl Filter<Extract = (), Error = warp::Rejection> + Clone {
     let expected = api_key.map(|k| sha256_hex(&k));
     warp::any()
         .and(warp::header::optional::<String>("authorization"))
         .and(warp::header::optional::<String>("x-api-key"))
-        .and_then(move |authorization: Option<String>, api_key_header: Option<String>| {
-            let expected = expected.clone();
-            async move {
-                let Some(expected_digest) = expected else {
-                    return Ok(());
-                };
-                let provided = api_key_header.or_else(|| {
-                    authorization
-                        .as_ref()
-                        .and_then(|value| value.strip_prefix("Bearer "))
-                        .map(str::to_string)
-                });
-                match provided {
-                    Some(candidate) if sha256_hex(&candidate) == expected_digest => Ok(()),
-                    _ => Err(warp::reject::custom(Unauthorized)),
+        .and_then(
+            move |authorization: Option<String>, api_key_header: Option<String>| {
+                let expected = expected.clone();
+                async move {
+                    let Some(expected_digest) = expected else {
+                        return Ok(());
+                    };
+                    let provided = api_key_header.or_else(|| {
+                        authorization
+                            .as_ref()
+                            .and_then(|value| value.strip_prefix("Bearer "))
+                            .map(str::to_string)
+                    });
+                    match provided {
+                        Some(candidate) if sha256_hex(&candidate) == expected_digest => Ok(()),
+                        _ => Err(warp::reject::custom(Unauthorized)),
+                    }
                 }
-            }
-        })
+            },
+        )
         .untuple_one()
 }
 
@@ -64,8 +68,8 @@ pub fn routes(
 ) -> impl Filter<Extract = impl Reply> + Clone {
     let db_filter = warp::any().map(move || db_path.clone());
 
-    let api_health = warp::path!("health")
-        .map(|| warp::reply::json(&serde_json::json!({"status": "ok"})));
+    let api_health =
+        warp::path!("health").map(|| warp::reply::json(&serde_json::json!({"status": "ok"})));
 
     let api_metrics = warp::path!("metrics").map(move || {
         warp::reply::with_header(
@@ -78,7 +82,9 @@ pub fn routes(
     let api_stats = warp::path!("api" / "stats")
         .and(db_filter.clone())
         .map(|dp: String| {
-            warp::reply::json(&AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate())
+            warp::reply::json(
+                &AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate(),
+            )
         });
 
     let api_candidates = warp::path!("api" / "candidates")
@@ -134,5 +140,7 @@ pub async fn start_server(db_path: String, addr: std::net::SocketAddr) {
         "HireBridge dashboard starting"
     );
 
-    warp::serve(routes(db_path, api_key, recorder)).run(addr).await;
+    warp::serve(routes(db_path, api_key, recorder))
+        .run(addr)
+        .await;
 }

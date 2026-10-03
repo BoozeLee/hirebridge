@@ -1,7 +1,6 @@
-use std::collections::HashMap;
 use crate::db::Database;
-use crate::claim::VerificationStatus;
-use chrono::{DateTime, Utc, TimeDelta};
+use chrono::{DateTime, Utc};
+use std::collections::HashMap;
 
 pub struct AnalyticsEngine {
     db: Database,
@@ -13,22 +12,39 @@ impl AnalyticsEngine {
     }
 
     pub fn candidate_scorecard(&self, candidate_id: &str) -> Scorecard {
-        let stats = self.db.get_candidate_stats(candidate_id).unwrap_or((0, 0, 0));
-        let claims = self.db.get_verified_claims(candidate_id).unwrap_or_default();
+        let stats = self
+            .db
+            .get_candidate_stats(candidate_id)
+            .unwrap_or((0, 0, 0));
+        let claims = self
+            .db
+            .get_verified_claims(candidate_id)
+            .unwrap_or_default();
         let total = stats.0.max(1);
         let pass_rate = stats.1 as f64 / total as f64 * 100.0;
 
         let mut skill_counts: HashMap<String, u64> = HashMap::new();
         for claim in &claims {
             let word = claim.claim_text.to_lowercase();
-            for skill in ["rust", "typescript", "python", "go", "java", "react", "node"] {
+            for skill in [
+                "rust",
+                "typescript",
+                "python",
+                "go",
+                "java",
+                "react",
+                "node",
+            ] {
                 if word.contains(skill) {
                     *skill_counts.entry(skill.to_string()).or_insert(0) += 1;
                 }
             }
         }
 
-        let top_skill = skill_counts.iter().max_by_key(|(_, v)| **v).map(|(k, _)| k.clone());
+        let top_skill = skill_counts
+            .iter()
+            .max_by_key(|(_, v)| **v)
+            .map(|(k, _)| k.clone());
 
         Scorecard {
             candidate_id: candidate_id.to_string(),
@@ -42,14 +58,29 @@ impl AnalyticsEngine {
     }
 
     pub fn aggregate_pass_rate(&self) -> AggregateStats {
-        let candidates: Vec<(i64, i64, i64)> = vec![];
+        let candidates = self.db.get_all_candidates().unwrap_or_default();
+        let total_candidates = candidates.len() as i64;
+        let field = |c: &serde_json::Value, key: &str| c[key].as_i64().unwrap_or(0);
+        let total_claims: i64 = candidates.iter().map(|c| field(c, "claims_count")).sum();
+        let total_passes: i64 = candidates.iter().map(|c| field(c, "pass_count")).sum();
+        let total_fails: i64 = candidates.iter().map(|c| field(c, "fail_count")).sum();
+        let overall_pass_rate = if total_claims > 0 {
+            total_passes as f64 / total_claims as f64 * 100.0
+        } else {
+            0.0
+        };
+        let avg_claims_per_candidate = if total_candidates > 0 {
+            total_claims as f64 / total_candidates as f64
+        } else {
+            0.0
+        };
         AggregateStats {
-            total_candidates: 0,
-            overall_pass_rate: 0.0,
-            avg_claims_per_candidate: 0.0,
-            total_claims: 0,
-            total_passes: 0,
-            total_fails: 0,
+            total_candidates,
+            overall_pass_rate,
+            avg_claims_per_candidate,
+            total_claims,
+            total_passes,
+            total_fails,
         }
     }
 

@@ -1,7 +1,6 @@
-use anyhow::{Result, Context};
-use serde::{Deserialize, Serialize};
-use sha2::{Sha256, Digest};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Claim {
@@ -33,13 +32,13 @@ pub enum VerificationStatus {
     Unverifiable,
 }
 
-impl ToString for VerificationStatus {
-    fn to_string(&self) -> String {
+impl std::fmt::Display for VerificationStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            VerificationStatus::Pending => "Pending".to_string(),
-            VerificationStatus::Pass => "Pass".to_string(),
-            VerificationStatus::Fail => "Fail".to_string(),
-            VerificationStatus::Unverifiable => "Unverifiable".to_string(),
+            VerificationStatus::Pending => write!(f, "Pending"),
+            VerificationStatus::Pass => write!(f, "Pass"),
+            VerificationStatus::Fail => write!(f, "Fail"),
+            VerificationStatus::Unverifiable => write!(f, "Unverifiable"),
         }
     }
 }
@@ -91,7 +90,7 @@ impl Claim {
     pub fn compute_checksum(&self) -> String {
         let mut hasher = Sha256::new();
         hasher.update(&self.claim_text);
-        hasher.update(&self.repo_url.clone().unwrap_or_default());
+        hasher.update(self.repo_url.clone().unwrap_or_default());
         hasher.update(&self.candidate_id);
         hex::encode(hasher.finalize())
     }

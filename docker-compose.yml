@@ -7,11 +7,10 @@ services:
       - hirebridge-data:/app/data
     environment:
       - HIREBRIDGE_DB_PATH=/app/data/hirebridge.db
-      - HIREBRIDGE_SANDBOX_DIR=/app/data/sandbox
-      - HIREBRIDGE_CLAIMS_DIR=/app/data/claims
       - HIREBRIDGE_TEMP_DIR=/tmp/hirebridge
       - HIREBRIDGE_LOG_LEVEL=info
       - HIREBRIDGE_SERVER_ADDR=0.0.0.0:8080
+      - HIREBRIDGE_API_KEY=${HIREBRIDGE_API_KEY:-}
       - GITHUB_TOKEN=${GITHUB_TOKEN:-}
     restart: unless-stopped
 

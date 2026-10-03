@@ -1,15 +1,18 @@
 use clap::{Parser, Subcommand};
 use hirebridge::claim::{Claim, VerificationStatus};
-use hirebridge::db::Database;
-use hirebridge::verify::Verifier;
-use hirebridge::tamper::TamperDetector;
-use hirebridge::harness::{Harness, Task, ExpectedOutcome};
-use hirebridge::team::{TeamBuilder, TeamMember, CommunicationStyle, TeamChallenge};
-use hirebridge::mission::{MissionEvaluator, Mission, MissionType, Difficulty};
-use hirebridge::profdev::{ProfessionalDevEngine, CompetencyProfile, SkillProficiency, SkillLevel, CompetencyGap, ResourceType};
-use hirebridge::github::GitHubClient;
-use hirebridge::serve::start_server;
 use hirebridge::config::Config;
+use hirebridge::db::Database;
+use hirebridge::github::GitHubClient;
+use hirebridge::harness::{ExpectedOutcome, Harness, Task};
+use hirebridge::mission::{Difficulty, Mission, MissionEvaluator, MissionType};
+use hirebridge::profdev::{
+    CompetencyGap, CompetencyProfile, ProfessionalDevEngine, ResourceType, SkillLevel,
+    SkillProficiency,
+};
+use hirebridge::serve::start_server;
+use hirebridge::tamper::TamperDetector;
+use hirebridge::team::{CommunicationStyle, TeamBuilder, TeamChallenge, TeamMember};
+use hirebridge::verify::Verifier;
 
 #[derive(Parser)]
 #[command(name = "hirebridge")]
@@ -49,9 +52,7 @@ enum Commands {
         format: String,
     },
     /// Run tamper detection
-    Tamper {
-        claim_id: String,
-    },
+    Tamper { claim_id: String },
     /// Compare candidates
     Compare {
         candidate_a: String,
@@ -167,7 +168,11 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Claim { text, repo, candidate } => {
+        Commands::Claim {
+            text,
+            repo,
+            candidate,
+        } => {
             let config = Config::from_env();
             let mut claim = Claim::new(&candidate, &text, repo.as_deref());
             claim.status = VerificationStatus::Pending;
@@ -175,7 +180,10 @@ fn main() -> anyhow::Result<()> {
             db.insert_claim(&claim)?;
             println!("Claim submitted: {}", claim.id);
         }
-        Commands::Verify { claim_id, clean_clone: _ } => {
+        Commands::Verify {
+            claim_id,
+            clean_clone: _,
+        } => {
             let config = Config::from_env();
             let verifier = Verifier::new();
             let db = Database::new(&config.db_path)?;
@@ -187,13 +195,21 @@ fn main() -> anyhow::Result<()> {
             let result = verifier.verify(&claims[0])?;
             println!("Verification result: {:?}", result.status);
             for evidence in &result.evidence {
-                println!("  {}: {} (exit {})", evidence.command, evidence.output.trim(), evidence.exit_code);
+                println!(
+                    "  {}: {} (exit {})",
+                    evidence.command,
+                    evidence.output.trim(),
+                    evidence.exit_code
+                );
             }
             let evidence_json = serde_json::to_string(&result.evidence).unwrap_or_default();
             db.record_verification(&claim_id, &result.status.to_string(), &evidence_json)?;
             println!("Result recorded for claim {}", claim_id);
         }
-        Commands::Claims { candidate, status: _ } => {
+        Commands::Claims {
+            candidate,
+            status: _,
+        } => {
             let db = Database::new(&Config::from_env().db_path)?;
             if let Some(ref c) = candidate {
                 let claims = db.get_verified_claims(c)?;
@@ -204,7 +220,10 @@ fn main() -> anyhow::Result<()> {
                 println!("Please provide a candidate ID with --candidate");
             }
         }
-        Commands::Report { candidate_id, format: _ } => {
+        Commands::Report {
+            candidate_id,
+            format: _,
+        } => {
             let db = Database::new(&Config::from_env().db_path)?;
             let claims = db.get_verified_claims(&candidate_id)?;
             let stats = db.get_candidate_stats(&candidate_id)?;
@@ -225,17 +244,40 @@ fn main() -> anyhow::Result<()> {
                 return Ok(());
             }
             let result = detector.run_tamper_suite(&claims[0])?;
-            println!("Tamper suite: {}/{} mutations caught", result.caught, result.total);
+            println!(
+                "Tamper suite: {}/{} mutations caught",
+                result.caught, result.total
+            );
         }
-        Commands::Compare { candidate_a, candidate_b } => {
+        Commands::Compare {
+            candidate_a,
+            candidate_b,
+        } => {
             let db = Database::new(&Config::from_env().db_path)?;
             let stats_a = db.get_candidate_stats(&candidate_a)?;
             let stats_b = db.get_candidate_stats(&candidate_b)?;
-            println!("Candidate A ({}): {} claims, {} pass, {} fail", candidate_a, stats_a.0, stats_a.1, stats_a.2);
-            println!("Candidate B ({}): {} claims, {} pass, {} fail", candidate_b, stats_b.0, stats_b.1, stats_b.2);
+            println!(
+                "Candidate A ({}): {} claims, {} pass, {} fail",
+                candidate_a, stats_a.0, stats_a.1, stats_a.2
+            );
+            println!(
+                "Candidate B ({}): {} claims, {} pass, {} fail",
+                candidate_b, stats_b.0, stats_b.1, stats_b.2
+            );
         }
-        Commands::Task { title, description, repo, setup, verify, timeout, candidate, outcome, expected, exit_code } => {
-            let harness = Harness::new("./sandbox", timeout);
+        Commands::Task {
+            title,
+            description,
+            repo,
+            setup,
+            verify,
+            timeout,
+            candidate,
+            outcome,
+            expected,
+            exit_code,
+        } => {
+            let harness = Harness::new(timeout);
             let expected_outcome = match outcome.as_str() {
                 "exit" => ExpectedOutcome::ExitCode(exit_code),
                 "both" => ExpectedOutcome::Both(expected.unwrap_or_default(), exit_code),
@@ -255,10 +297,18 @@ fn main() -> anyhow::Result<()> {
             println!("Task result: {:?}", result.status);
             println!("Duration: {}s", result.duration_seconds);
             for e in &result.evidence {
-                println!("  {}: exit {} — {}", e.command, e.exit_code, e.output.trim());
+                println!(
+                    "  {}: exit {} — {}",
+                    e.command,
+                    e.exit_code,
+                    e.output.trim()
+                );
             }
         }
-        Commands::Team { challenge, candidates } => {
+        Commands::Team {
+            challenge,
+            candidates,
+        } => {
             let mut builder = TeamBuilder::new();
             for candidate_id in &candidates {
                 let member = TeamMember {
@@ -283,14 +333,21 @@ fn main() -> anyhow::Result<()> {
             };
             builder.add_challenge(challenge_obj);
             let challenge_id = challenge.clone();
-            let team = builder.form_team(&challenge_id).ok_or_else(|| anyhow::anyhow!("Failed to form team"))?;
+            let team = builder
+                .form_team(&challenge_id)
+                .ok_or_else(|| anyhow::anyhow!("Failed to form team"))?;
             println!("Team formed: {} members", team.members.len());
             println!("Compatibility score: {:.2}", team.compatibility_score);
             for (id, role) in &team.role_assignment {
                 println!("  {}: {}", id, role);
             }
         }
-        Commands::Assess { candidate, collaboration, leadership, style } => {
+        Commands::Assess {
+            candidate,
+            collaboration,
+            leadership,
+            style,
+        } => {
             let style_str = style.clone();
             let style_enum = match style_str.as_str() {
                 "analytical" => CommunicationStyle::Analytical,
@@ -313,7 +370,13 @@ fn main() -> anyhow::Result<()> {
             println!("  Leadership: {}", leadership);
             println!("  Style: {:?}", style);
         }
-        Commands::Mission { title, mtype, difficulty, candidate, output } => {
+        Commands::Mission {
+            title,
+            mtype,
+            difficulty,
+            candidate,
+            output,
+        } => {
             let mut evaluator = MissionEvaluator::new();
             let mtype_enum = match mtype.as_str() {
                 "crisis" => MissionType::CrisisManagement,
@@ -331,7 +394,10 @@ fn main() -> anyhow::Result<()> {
             let mission = Mission {
                 id: mission_id.clone(),
                 title: title.clone(),
-                description: format!("{:?} mission at {:?} difficulty", mtype_enum, difficulty_enum),
+                description: format!(
+                    "{:?} mission at {:?} difficulty",
+                    mtype_enum, difficulty_enum
+                ),
                 mission_type: mtype_enum,
                 difficulty: difficulty_enum,
                 duration_minutes: 60,
@@ -343,22 +409,38 @@ fn main() -> anyhow::Result<()> {
             println!("Mission result: {:?}", result.status);
             println!("Success criteria met: {:?}", result.success_criteria_met);
             println!("Failure criteria met: {:?}", result.failure_criteria_met);
-            println!("Adaptive challenge triggered: {}", result.adaptive_challenge_triggered);
+            println!(
+                "Adaptive challenge triggered: {}",
+                result.adaptive_challenge_triggered
+            );
         }
-        Commands::AssessCandidate { candidate, skills, role } => {
+        Commands::AssessCandidate {
+            candidate,
+            skills,
+            role,
+        } => {
             let engine = ProfessionalDevEngine::new();
-            let required_skills: Vec<SkillProficiency> = skills.iter().map(|s| {
-                SkillProficiency {
+            let required_skills: Vec<SkillProficiency> = skills
+                .iter()
+                .map(|s| SkillProficiency {
                     name: s.clone(),
                     level: SkillLevel::Intermediate,
                     years_experience: 1.0,
-                }
-            }).collect();
+                })
+                .collect();
             let profile = CompetencyProfile {
                 candidate_id: candidate.clone(),
                 skills: vec![
-                    SkillProficiency { name: "Rust".to_string(), level: SkillLevel::Advanced, years_experience: 3.0 },
-                    SkillProficiency { name: "TypeScript".to_string(), level: SkillLevel::Intermediate, years_experience: 2.0 },
+                    SkillProficiency {
+                        name: "Rust".to_string(),
+                        level: SkillLevel::Advanced,
+                        years_experience: 3.0,
+                    },
+                    SkillProficiency {
+                        name: "TypeScript".to_string(),
+                        level: SkillLevel::Intermediate,
+                        years_experience: 2.0,
+                    },
                 ],
                 experience_years: 4.0,
                 certifications: vec!["Rust Certified".to_string()],
@@ -372,33 +454,44 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::LearningPlan { candidate, gaps } => {
             let engine = ProfessionalDevEngine::new();
-            let gap_list: Vec<CompetencyGap> = gaps.iter().map(|g| CompetencyGap {
-                skill_name: g.clone(),
-                required_level: SkillLevel::Intermediate,
-                current_level: SkillLevel::Beginner,
-                gap_magnitude: 2,
-            }).collect();
+            let gap_list: Vec<CompetencyGap> = gaps
+                .iter()
+                .map(|g| CompetencyGap {
+                    skill_name: g.clone(),
+                    required_level: SkillLevel::Intermediate,
+                    current_level: SkillLevel::Beginner,
+                    gap_magnitude: 2,
+                })
+                .collect();
             let plan = engine.generate_learning_plan(&candidate, gap_list);
             println!("Learning plan for: {}", candidate);
             println!("Total duration: {} minutes", plan.total_duration_minutes);
             for resource in &plan.resources {
-                println!("  [{}] {} ({} min)", match resource.resource_type {
-                    ResourceType::Video => "video",
-                    ResourceType::Article => "article",
-                    ResourceType::Interactive => "interactive",
-                    ResourceType::Quiz => "quiz",
-                    ResourceType::Project => "project",
-                }, resource.title, resource.duration_minutes);
+                println!(
+                    "  [{}] {} ({} min)",
+                    match resource.resource_type {
+                        ResourceType::Video => "video",
+                        ResourceType::Article => "article",
+                        ResourceType::Interactive => "interactive",
+                        ResourceType::Quiz => "quiz",
+                        ResourceType::Project => "project",
+                    },
+                    resource.title,
+                    resource.duration_minutes
+                );
             }
         }
         Commands::MentorMatch { candidate, skills } => {
             let engine = ProfessionalDevEngine::new();
-            let gaps: Vec<CompetencyGap> = skills.iter().map(|s| CompetencyGap {
-                skill_name: s.clone(),
-                required_level: SkillLevel::Advanced,
-                current_level: SkillLevel::Beginner,
-                gap_magnitude: 2,
-            }).collect();
+            let gaps: Vec<CompetencyGap> = skills
+                .iter()
+                .map(|s| CompetencyGap {
+                    skill_name: s.clone(),
+                    required_level: SkillLevel::Advanced,
+                    current_level: SkillLevel::Beginner,
+                    gap_magnitude: 2,
+                })
+                .collect();
             let matches = engine.find_mentors(&gaps);
             println!("Mentorship matches for: {}", candidate);
             for m in &matches {
@@ -407,7 +500,11 @@ fn main() -> anyhow::Result<()> {
                 println!("    Focus: {}", m.recommended_focus);
             }
         }
-        Commands::GitHubSync { candidate, repo, email } => {
+        Commands::GitHubSync {
+            candidate,
+            repo,
+            email,
+        } => {
             let client = GitHubClient::new()?;
             let db = Database::new(&Config::from_env().db_path)?;
             let claims = db.get_verified_claims(&candidate)?;
@@ -426,9 +523,20 @@ fn main() -> anyhow::Result<()> {
             println!("GitHub sync for: {}", candidate);
             println!("Commits: {}", commits.len());
             println!("PRs: {}", prs.len());
-            println!("Verification: {}", if evidence.exit_code == 0 { "PASS" } else { "FAIL" });
+            println!(
+                "Verification: {}",
+                if evidence.exit_code == 0 {
+                    "PASS"
+                } else {
+                    "FAIL"
+                }
+            );
             for commit in &commits {
-                println!("  {} — {}", commit.sha[..7].to_string(), commit.commit.message.lines().next().unwrap_or(""));
+                println!(
+                    "  {} — {}",
+                    &commit.sha[..7],
+                    commit.commit.message.lines().next().unwrap_or("")
+                );
             }
         }
         Commands::Serve { addr } => {

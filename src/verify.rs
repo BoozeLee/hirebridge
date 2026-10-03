@@ -1,9 +1,9 @@
+use crate::claim::{Claim, Evidence, VerificationResult, VerificationStatus};
+use crate::exec;
 use anyhow::Result;
+use chrono::Utc;
 use std::path::Path;
 use tempfile::TempDir;
-use crate::claim::{Claim, VerificationStatus, VerificationResult, Evidence};
-use crate::exec;
-use chrono::Utc;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const CLONE_TIMEOUT_SECS: u64 = 120;
@@ -12,9 +12,17 @@ pub struct Verifier {
     timeout_seconds: u64,
 }
 
+impl Default for Verifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Verifier {
     pub fn new() -> Self {
-        Verifier { timeout_seconds: DEFAULT_TIMEOUT_SECS }
+        Verifier {
+            timeout_seconds: DEFAULT_TIMEOUT_SECS,
+        }
     }
 
     pub fn with_timeout(timeout_seconds: u64) -> Self {
@@ -47,8 +55,7 @@ impl Verifier {
         let mut all_passed = true;
 
         for cmd in &claim.verification_commands {
-            let (output, exit_code) =
-                exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
+            let (output, exit_code) = exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
             let stdout_ok = cmd
                 .expected_output
                 .as_ref()
@@ -70,7 +77,11 @@ impl Verifier {
 
         Ok(VerificationResult {
             claim_id: claim.id.clone(),
-            status: if all_passed { VerificationStatus::Pass } else { VerificationStatus::Fail },
+            status: if all_passed {
+                VerificationStatus::Pass
+            } else {
+                VerificationStatus::Fail
+            },
             evidence,
             checksum: claim.checksum.clone(),
             timestamp: Utc::now(),

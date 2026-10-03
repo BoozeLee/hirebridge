@@ -1,6 +1,5 @@
 use criterion::{criterion_group, criterion_main, Criterion};
-use hirebridge::mission::{MissionEvaluator, Mission, MissionType, Difficulty};
-use hirebridge::claim::VerificationStatus;
+use hirebridge::mission::{Difficulty, Mission, MissionEvaluator, MissionType};
 
 fn mission_evaluator_add(c: &mut Criterion) {
     c.bench_function("mission_evaluator_add", |b| {
