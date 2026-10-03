@@ -62,6 +62,13 @@ impl Database {
         Ok(())
     }
 
+    pub fn record_verification(&self, claim_id: &str, status: &str, evidence_json: &str) -> Result<usize> {
+        self.conn.execute(
+            "UPDATE claims SET status = ?2, evidence = ?3 WHERE id = ?1",
+            params![claim_id, status, evidence_json],
+        )
+    }
+
     pub fn get_verified_claims(&self, candidate_id: &str) -> Result<Vec<Claim>> {
         let mut stmt = self.conn.prepare(
             "SELECT * FROM claims WHERE candidate_id = ?1 AND status = 'Pass'"

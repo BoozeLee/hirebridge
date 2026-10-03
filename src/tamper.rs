@@ -2,6 +2,7 @@ use anyhow::{Result, Context};
 use std::fs;
 use std::path::PathBuf;
 use crate::claim::{Claim, VerificationStatus, TamperResult};
+use crate::exec;
 use crate::verify::Verifier;
 
 pub enum Mutation {
@@ -52,21 +53,13 @@ impl Mutation {
             }
         }
     }
-
-    pub fn revert(&self) {
-        // Revert is a no-op for this demo; in production, use git checkout
-    }
 }
 
-pub struct TamperDetector {
-    mutations: Vec<Mutation>,
-}
+pub struct TamperDetector;
 
 impl TamperDetector {
     pub fn new() -> Self {
-        TamperDetector {
-            mutations: Vec::new(),
-        }
+        TamperDetector
     }
 
     pub fn seed_mutations(&self, repo_path: &PathBuf) -> Vec<Mutation> {
@@ -80,34 +73,27 @@ impl TamperDetector {
         ]
     }
 
+    /// Clones the claim's repo once, applies each mutation, re-verifies the
+    /// mutated working tree, and counts a mutation as caught when the
+    /// verification flips to Fail. The tree is restored via git between runs.
     pub fn run_tamper_suite(&self, claim: &Claim) -> Result<TamperResult> {
-        let verifier = Verifier::new("./claims", "./sandbox");
+        let url = claim.repo_url.as_ref().context("tamper suite requires a repo_url")?;
         let temp_dir = tempfile::tempdir().context("Failed to create temp dir")?;
-        let repo_path = if let Some(url) = &claim.repo_url {
-            let output = std::process::Command::new("git")
-                .args(["clone", "--depth", "1", url, temp_dir.path().to_str().unwrap()])
-                .output()
-                .context("Failed to clone repo")?;
-            if !output.status.success() {
-                temp_dir.path().to_path_buf()
-            } else {
-                temp_dir.path().to_path_buf()
-            }
-        } else {
-            temp_dir.path().to_path_buf()
-        };
+        exec::clone_repo(url, temp_dir.path(), 120)?;
 
+        let verifier = Verifier::new();
+        let repo_path = temp_dir.path().to_path_buf();
         let mutations = self.seed_mutations(&repo_path);
         let total = mutations.len();
         let mut caught = 0;
 
         for mutation in &mutations {
             mutation.apply();
-            let result = verifier.verify(claim)?;
+            let result = verifier.verify_against(claim, &repo_path)?;
             if result.status == VerificationStatus::Fail {
                 caught += 1;
             }
-            mutation.revert();
+            exec::git_restore(&repo_path)?;
         }
 
         Ok(TamperResult {

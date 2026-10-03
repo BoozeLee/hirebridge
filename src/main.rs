@@ -1,16 +1,3 @@
-mod claim;
-mod verify;
-mod tamper;
-mod db;
-mod harness;
-mod team;
-mod mission;
-mod profdev;
-mod github;
-mod analytics;
-mod serve;
-mod config;
-
 use clap::{Parser, Subcommand};
 use hirebridge::claim::{Claim, VerificationStatus};
 use hirebridge::db::Database;
@@ -189,8 +176,9 @@ fn main() -> anyhow::Result<()> {
             println!("Claim submitted: {}", claim.id);
         }
         Commands::Verify { claim_id, clean_clone: _ } => {
-            let verifier = Verifier::new("./claims", "./sandbox");
-            let db = Database::new(&Config::from_env().db_path)?;
+            let config = Config::from_env();
+            let verifier = Verifier::new();
+            let db = Database::new(&config.db_path)?;
             let claims = db.get_verified_claims(&claim_id)?;
             if claims.is_empty() {
                 eprintln!("Claim not found: {}", claim_id);
@@ -201,6 +189,9 @@ fn main() -> anyhow::Result<()> {
             for evidence in &result.evidence {
                 println!("  {}: {} (exit {})", evidence.command, evidence.output.trim(), evidence.exit_code);
             }
+            let evidence_json = serde_json::to_string(&result.evidence).unwrap_or_default();
+            db.record_verification(&claim_id, &result.status.to_string(), &evidence_json)?;
+            println!("Result recorded for claim {}", claim_id);
         }
         Commands::Claims { candidate, status: _ } => {
             let db = Database::new(&Config::from_env().db_path)?;

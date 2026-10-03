@@ -1,10 +1,34 @@
 use hirebridge::claim::{Claim, VerificationStatus, Evidence};
 use hirebridge::db::Database;
+use hirebridge::exec;
 use hirebridge::tamper::TamperDetector;
 use hirebridge::mission::{MissionEvaluator, Mission, MissionType, Difficulty};
 use hirebridge::profdev::{ProfessionalDevEngine, CompetencyProfile, SkillProficiency, SkillLevel, CompetencyGap};
 use hirebridge::github::GitHubClient;
-use std::path::PathBuf;
+use hirebridge::verify::Verifier;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+fn make_git_repo(dir: &Path) -> PathBuf {
+    let run = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "hb-test")
+            .env("GIT_AUTHOR_EMAIL", "hb-test@example.com")
+            .env("GIT_COMMITTER_NAME", "hb-test")
+            .env("GIT_COMMITTER_EMAIL", "hb-test@example.com")
+            .status()
+            .expect("git should spawn");
+        assert!(status.success(), "git {:?} failed", args);
+    };
+    std::fs::create_dir_all(dir).unwrap();
+    run(&["init", "-q"]);
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"fixture\"\n").unwrap();
+    run(&["add", "."]);
+    run(&["commit", "-q", "-m", "init"]);
+    dir.to_path_buf()
+}
 
 #[test]
 fn claim_compute_checksum_is_deterministic() {
@@ -139,4 +163,80 @@ fn github_client_repo_path_parses_url() {
         client.repo_path("https://github.com/foo/bar"),
         "foo/bar"
     );
+}
+
+#[test]
+fn run_timed_returns_output_and_zero_exit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (output, code) = exec::run_timed("echo ok", tmp.path(), 5).unwrap();
+    assert_eq!(code, 0);
+    assert!(output.contains("ok"), "output was: {output}");
+}
+
+#[test]
+fn run_timed_kills_hanging_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let start = Instant::now();
+    let (output, code) = exec::run_timed("sleep 30", tmp.path(), 1).unwrap();
+    assert_eq!(code, exec::TIMEOUT_EXIT_CODE);
+    assert!(output.contains("timed out"), "output was: {output}");
+    assert!(start.elapsed().as_secs() < 10, "timeout was not enforced");
+}
+
+#[test]
+fn verify_fails_when_clone_fails() {
+    let mut claim = Claim::new("cand-clone", "I built this repo", Some("file:///nonexistent/hb-nope"));
+    claim.add_command("echo hi", None, 5);
+    let result = Verifier::new().verify(&claim).unwrap();
+    assert_eq!(result.status, VerificationStatus::Fail);
+    assert!(result.evidence[0].command.starts_with("git clone"));
+}
+
+#[test]
+fn verify_passes_against_real_local_repo() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut claim = Claim::new(
+        "cand-real",
+        "Fixture builds",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some("fixture"), 5);
+    let result = Verifier::new().verify(&claim).unwrap();
+    assert_eq!(result.status, VerificationStatus::Pass, "evidence: {:?}", result.evidence);
+}
+
+#[test]
+fn tamper_suite_catches_mutations_and_restores_repo() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut claim = Claim::new(
+        "cand-tamper",
+        "Tamper target",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    claim.add_command("cat Cargo.toml", Some("fixture"), 5);
+
+    let result = TamperDetector::new().run_tamper_suite(&claim).unwrap();
+    assert_eq!(result.total, 6);
+    // Exactly the Cargo.toml deletion flips verification; if restore between
+    // mutations were broken, every later mutation would also count as caught.
+    assert_eq!(result.caught, 1, "caught: {caught}", caught = result.caught);
+}
+
+#[test]
+fn record_verification_updates_claim_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Database::new(&tmp.path().join("hb-test.db").to_string_lossy()).unwrap();
+    let claim = Claim::new("cand-persist", "Persisted claim", None);
+    db.insert_claim(&claim).unwrap();
+
+    let updated = db
+        .record_verification(&claim.id, "Pass", "[]")
+        .unwrap();
+    assert_eq!(updated, 1, "exactly one row should update");
+
+    let verified = db.get_verified_claims("cand-persist").unwrap();
+    assert_eq!(verified.len(), 1);
+    assert_eq!(verified[0].id, claim.id);
 }

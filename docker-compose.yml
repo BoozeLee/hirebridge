@@ -2,7 +2,7 @@ services:
   hirebridge:
     build: .
     ports:
-      - "8080:8080"
+      - "8123:8080"
     volumes:
       - hirebridge-data:/app/data
     environment:

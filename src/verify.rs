@@ -1,50 +1,64 @@
-use anyhow::{Result, Context};
-use std::process::Command;
-use std::path::{Path, PathBuf};
+use anyhow::Result;
+use std::path::Path;
 use tempfile::TempDir;
 use crate::claim::{Claim, VerificationStatus, VerificationResult, Evidence};
+use crate::exec;
 use chrono::Utc;
 
+const DEFAULT_TIMEOUT_SECS: u64 = 60;
+const CLONE_TIMEOUT_SECS: u64 = 120;
+
 pub struct Verifier {
-    claims_dir: String,
-    sandbox_dir: String,
+    timeout_seconds: u64,
 }
 
 impl Verifier {
-    pub fn new(claims_dir: &str, sandbox_dir: &str) -> Self {
-        Verifier {
-            claims_dir: claims_dir.to_string(),
-            sandbox_dir: sandbox_dir.to_string(),
-        }
+    pub fn new() -> Self {
+        Verifier { timeout_seconds: DEFAULT_TIMEOUT_SECS }
     }
 
-    pub fn verify(&self, claim: &Claim) -> Result<VerificationResult> {
-        let temp_dir = TempDir::new().context("Failed to create temp dir")?;
-        let repo_path = self.clone_repo(&claim.repo_url, temp_dir.path())?;
+    pub fn with_timeout(timeout_seconds: u64) -> Self {
+        Verifier { timeout_seconds }
+    }
 
+    /// Clones the claim's repo (when it has one) into a temp dir and verifies there.
+    /// A failed clone records a Fail result instead of verifying against an empty dir.
+    pub fn verify(&self, claim: &Claim) -> Result<VerificationResult> {
+        let temp_dir = TempDir::new()?;
+        if let Some(url) = &claim.repo_url {
+            if let Err(clone_err) = exec::clone_repo(url, temp_dir.path(), CLONE_TIMEOUT_SECS) {
+                return Ok(self.failed_result(
+                    claim,
+                    Evidence {
+                        command: format!("git clone --depth 1 {}", url),
+                        output: format!("clone failed: {}", clone_err),
+                        exit_code: 1,
+                        timestamp: Utc::now(),
+                    },
+                ));
+            }
+        }
+        self.verify_against(claim, temp_dir.path())
+    }
+
+    /// Runs the claim's verification commands inside `repo` without cloning.
+    pub fn verify_against(&self, claim: &Claim, repo: &Path) -> Result<VerificationResult> {
         let mut evidence = Vec::new();
         let mut all_passed = true;
 
         for cmd in &claim.verification_commands {
-            let output = Command::new("sh")
-                .arg("-c")
-                .arg(&cmd.command)
-                .current_dir(&repo_path)
-                .output()
-                .context("Failed to execute command")?;
-
-            let exit_code = output.status.code().unwrap_or(-1);
-            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-
-            let passed = exit_code == 0
-                && cmd.expected_output.as_ref()
-                    .map(|expected| stdout.contains(expected))
-                    .unwrap_or(true);
+            let (output, exit_code) =
+                exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
+            let stdout_ok = cmd
+                .expected_output
+                .as_ref()
+                .map(|expected| output.contains(expected))
+                .unwrap_or(true);
+            let passed = exit_code == 0 && stdout_ok;
 
             evidence.push(Evidence {
                 command: cmd.command.clone(),
-                output: format!("{}\n{}", stdout, stderr),
+                output,
                 exit_code,
                 timestamp: Utc::now(),
             });
@@ -63,18 +77,13 @@ impl Verifier {
         })
     }
 
-    fn clone_repo(&self, url: &Option<String>, path: &Path) -> Result<PathBuf> {
-        if let Some(url) = url {
-            let output = Command::new("git")
-                .args(["clone", "--depth", "1", url, path.to_str().unwrap()])
-                .output()
-                .context("Failed to clone repo")?;
-            if !output.status.success() {
-                eprintln!("Git clone failed: {}", String::from_utf8_lossy(&output.stderr));
-            }
+    fn failed_result(&self, claim: &Claim, evidence: Evidence) -> VerificationResult {
+        VerificationResult {
+            claim_id: claim.id.clone(),
+            status: VerificationStatus::Fail,
+            evidence: vec![evidence],
+            checksum: claim.checksum.clone(),
+            timestamp: Utc::now(),
         }
-        Ok(path.to_path_buf())
     }
 }
-
-

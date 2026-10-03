@@ -1,8 +1,8 @@
-use std::process::Command;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use anyhow::{Result, Context};
-use crate::claim::{Claim, VerificationStatus, VerificationResult, Evidence};
+use crate::claim::{VerificationStatus, Evidence};
+use crate::exec;
 use chrono::Utc;
 
 pub struct Task {
@@ -48,7 +48,25 @@ impl Harness {
     pub fn execute_task(&self, task: &Task, candidate_id: &str) -> Result<TaskResult> {
         let start = Instant::now();
         let temp_dir = tempfile::tempdir().context("Failed to create temp dir")?;
-        let repo_path = self.clone_repo(&task.repo_url, temp_dir.path())?;
+        if let Some(url) = &task.repo_url {
+            if let Err(clone_err) = exec::clone_repo(url, temp_dir.path(), CLONE_TIMEOUT_SECS) {
+                return Ok(TaskResult {
+                    task_id: task.id.clone(),
+                    candidate_id: candidate_id.to_string(),
+                    status: VerificationStatus::Fail,
+                    evidence: vec![Evidence {
+                        command: format!("git clone --depth 1 {}", url),
+                        output: format!("clone failed: {}", clone_err),
+                        exit_code: 1,
+                        timestamp: Utc::now(),
+                    }],
+                    duration_seconds: start.elapsed().as_secs(),
+                    checksum: String::new(),
+                    timestamp: Utc::now(),
+                });
+            }
+        }
+        let repo_path = temp_dir.path().to_path_buf();
 
         let mut evidence = Vec::new();
         for cmd in &task.setup_commands {
@@ -88,35 +106,15 @@ impl Harness {
     }
 
     fn run_command(&self, command: &str, cwd: &PathBuf) -> Result<Evidence> {
-        let output = Command::new("sh")
-            .arg("-c")
-            .arg(command)
-            .current_dir(cwd)
-            .output()
-            .context("Failed to execute command")?;
-
-        let exit_code = output.status.code().unwrap_or(-1);
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let (output, exit_code) = exec::run_timed(command, cwd, self.timeout_seconds)?;
 
         Ok(Evidence {
             command: command.to_string(),
-            output: format!("{}\n{}", stdout, stderr),
+            output,
             exit_code,
             timestamp: Utc::now(),
         })
     }
-
-    fn clone_repo(&self, url: &Option<String>, path: &Path) -> Result<PathBuf> {
-        if let Some(url) = url {
-            let output = Command::new("git")
-                .args(["clone", "--depth", "1", url, path.to_str().unwrap()])
-                .output()
-                .context("Failed to clone repo")?;
-            if !output.status.success() {
-                eprintln!("Git clone failed: {}", String::from_utf8_lossy(&output.stderr));
-            }
-        }
-        Ok(path.to_path_buf())
-    }
 }
+
+const CLONE_TIMEOUT_SECS: u64 = 120;
