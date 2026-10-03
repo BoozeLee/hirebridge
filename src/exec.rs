@@ -52,8 +52,15 @@ fn wait_with_timeout(
 }
 
 /// Runs `sh -c <command>` in `cwd`, killing the child after `timeout_secs`.
-/// Returns (combined output, exit code); exit code 124 means timed out.
-pub fn run_timed(command: &str, cwd: &Path, timeout_secs: u64) -> io::Result<(String, i32)> {
+/// Returns (combined output, exit code, wall-clock duration); exit code 124
+/// means timed out. The duration is returned rather than re-measured by the
+/// caller so the metric describes this process and not its parent's clock.
+pub fn run_timed(
+    command: &str,
+    cwd: &Path,
+    timeout_secs: u64,
+) -> io::Result<(String, i32, Duration)> {
+    let started = Instant::now();
     let child = Command::new("sh")
         .arg("-c")
         .arg(command)
@@ -69,7 +76,11 @@ pub fn run_timed(command: &str, cwd: &Path, timeout_secs: u64) -> io::Result<(St
     } else {
         format!("{}\n{}", out.stdout, out.stderr)
     };
-    Ok((combined.trim_end().to_string(), out.exit_code))
+    Ok((
+        combined.trim_end().to_string(),
+        out.exit_code,
+        started.elapsed(),
+    ))
 }
 
 /// Shallow-clones `url` into `dest`. Errors when git fails so callers can

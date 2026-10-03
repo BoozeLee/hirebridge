@@ -1,8 +1,10 @@
 use crate::claim::{Claim, Evidence, VerificationResult, VerificationStatus};
 use crate::exec;
+use crate::metrics;
 use anyhow::Result;
 use chrono::Utc;
 use std::path::Path;
+use std::time::Instant;
 use tempfile::TempDir;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
@@ -29,9 +31,25 @@ impl Verifier {
         Verifier { timeout_seconds }
     }
 
-    /// Clones the claim's repo (when it has one) into a temp dir and verifies there.
-    /// A failed clone records a Fail result instead of verifying against an empty dir.
+    /// Clones the claim's repo (when it has one) into a temp dir and verifies
+    /// there. A failed clone records a Fail result instead of verifying
+    /// against an empty dir.
+    ///
+    /// This is the `gate` metric boundary: the recorded duration covers the
+    /// clone and every command, which is what an operator waiting on the gate
+    /// actually experiences.
     pub fn verify(&self, claim: &Claim) -> Result<VerificationResult> {
+        let started = Instant::now();
+        let result = self.verify_cloned(claim);
+        let outcome = match &result {
+            Ok(verified) => metrics::outcome_of(Some(&verified.status), &verified.evidence),
+            Err(_) => metrics::Outcome::Error,
+        };
+        metrics::record_verification(metrics::Layer::Gate, outcome, started.elapsed());
+        result
+    }
+
+    fn verify_cloned(&self, claim: &Claim) -> Result<VerificationResult> {
         let temp_dir = TempDir::new()?;
         if let Some(url) = &claim.repo_url {
             if let Err(clone_err) = exec::clone_repo(url, temp_dir.path(), CLONE_TIMEOUT_SECS) {
@@ -50,12 +68,17 @@ impl Verifier {
     }
 
     /// Runs the claim's verification commands inside `repo` without cloning.
+    ///
+    /// Deliberately un-instrumented: it is the shared primitive behind both
+    /// `verify` and the tamper suite (which calls it six times per claim), so
+    /// recording here would multiply every gate's counted time by seven.
     pub fn verify_against(&self, claim: &Claim, repo: &Path) -> Result<VerificationResult> {
         let mut evidence = Vec::new();
         let mut all_passed = true;
 
         for cmd in &claim.verification_commands {
-            let (output, exit_code) = exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
+            let (output, exit_code, _elapsed) =
+                exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
             let stdout_ok = cmd
                 .expected_output
                 .as_ref()

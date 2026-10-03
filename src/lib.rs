@@ -5,6 +5,7 @@ pub mod db;
 pub mod exec;
 pub mod github;
 pub mod harness;
+pub mod metrics;
 pub mod mission;
 pub mod profdev;
 pub mod serve;

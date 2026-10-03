@@ -1,5 +1,6 @@
 use crate::claim::{Evidence, VerificationStatus};
 use crate::exec;
+use crate::metrics;
 use anyhow::{Context, Result};
 use chrono::Utc;
 use std::path::Path;
@@ -41,7 +42,19 @@ impl Harness {
         Harness { timeout_seconds }
     }
 
+    /// Runs the task end to end and reports it as the `harness` metric layer.
     pub fn execute_task(&self, task: &Task, candidate_id: &str) -> Result<TaskResult> {
+        let started = Instant::now();
+        let result = self.run_task(task, candidate_id);
+        let outcome = match &result {
+            Ok(ran) => metrics::outcome_of(Some(&ran.status), &ran.evidence),
+            Err(_) => metrics::Outcome::Error,
+        };
+        metrics::record_verification(metrics::Layer::Harness, outcome, started.elapsed());
+        result
+    }
+
+    fn run_task(&self, task: &Task, candidate_id: &str) -> Result<TaskResult> {
         let start = Instant::now();
         let temp_dir = tempfile::tempdir().context("Failed to create temp dir")?;
         if let Some(url) = &task.repo_url {
@@ -106,7 +119,7 @@ impl Harness {
     }
 
     fn run_command(&self, command: &str, cwd: &Path) -> Result<Evidence> {
-        let (output, exit_code) = exec::run_timed(command, cwd, self.timeout_seconds)?;
+        let (output, exit_code, _elapsed) = exec::run_timed(command, cwd, self.timeout_seconds)?;
 
         Ok(Evidence {
             command: command.to_string(),

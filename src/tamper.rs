@@ -1,9 +1,11 @@
 use crate::claim::{Claim, TamperResult, VerificationStatus};
 use crate::exec;
+use crate::metrics;
 use crate::verify::Verifier;
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub enum Mutation {
     RemoveLine {
@@ -111,10 +113,27 @@ impl TamperDetector {
         ]
     }
 
+    /// Runs the six-mutation suite against `claim`'s repo and reports it as the
+    /// `tamper` metric layer. Each `verify_against` call below is
+    /// intentionally uninstrumented, so this one measurement covers the suite
+    /// rather than multiplying the gate's count.
+    pub fn run_tamper_suite(&self, claim: &Claim) -> Result<TamperResult> {
+        let started = Instant::now();
+        let result = self.run_suite(claim);
+        let outcome = match &result {
+            Ok(suite) if suite.total == 0 => metrics::Outcome::Error,
+            Ok(suite) if suite.caught == suite.total => metrics::Outcome::Pass,
+            Ok(_) => metrics::Outcome::Fail,
+            Err(_) => metrics::Outcome::Error,
+        };
+        metrics::record_verification(metrics::Layer::Tamper, outcome, started.elapsed());
+        result
+    }
+
     /// Clones the claim's repo once, applies each mutation, re-verifies the
     /// mutated working tree, and counts a mutation as caught when the
     /// verification flips to Fail. The tree is restored via git between runs.
-    pub fn run_tamper_suite(&self, claim: &Claim) -> Result<TamperResult> {
+    fn run_suite(&self, claim: &Claim) -> Result<TamperResult> {
         let url = claim
             .repo_url
             .as_ref()

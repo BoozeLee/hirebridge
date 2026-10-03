@@ -1,7 +1,9 @@
 use crate::claim::{Evidence, VerificationStatus};
+use crate::metrics;
 use anyhow::{Context, Result};
 use chrono::Utc;
 use std::collections::HashMap;
+use std::time::Instant;
 
 #[derive(Debug, Clone)]
 pub struct Mission {
@@ -65,12 +67,31 @@ impl MissionEvaluator {
         self.missions.insert(mission.id.clone(), mission);
     }
 
+    /// Scores a candidate's write-up against the mission's criteria and reports
+    /// it as the `mission` metric layer.
     pub fn evaluate(
         &self,
         mission_id: &str,
         candidate_id: &str,
         candidate_output: &str,
     ) -> Result<MissionResult> {
+        let started = Instant::now();
+        let result = self.score(mission_id, candidate_id, candidate_output);
+        let outcome = match &result {
+            Ok(scored) => metrics::outcome_of(Some(&scored.status), &scored.evidence),
+            Err(_) => metrics::Outcome::Error,
+        };
+        metrics::record_verification(metrics::Layer::Mission, outcome, started.elapsed());
+        result
+    }
+
+    fn score(
+        &self,
+        mission_id: &str,
+        candidate_id: &str,
+        candidate_output: &str,
+    ) -> Result<MissionResult> {
+        let started = Instant::now();
         let mission = self.missions.get(mission_id).context("Mission not found")?;
 
         let mut success_criteria_met = Vec::new();
@@ -113,7 +134,9 @@ impl MissionEvaluator {
             }],
             success_criteria_met,
             failure_criteria_met,
-            duration_seconds: 0,
+            // Measured, not assumed: the scorecard reports how long scoring
+            // actually took, so a slow corpus cannot look like an instant reject.
+            duration_seconds: started.elapsed().as_secs(),
             adaptive_challenge_triggered: adaptive_challenge,
             timestamp: Utc::now(),
         })

@@ -1,8 +1,12 @@
 use crate::analytics::AnalyticsEngine;
 use crate::db::Database;
+use crate::metrics;
+use metrics_exporter_prometheus::PrometheusHandle;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use warp::{Filter, Reply};
+use std::time::Instant;
+use warp::reply::Response;
+use warp::{Filter, Rejection, Reply};
 
 #[derive(Debug)]
 struct Unauthorized;
@@ -47,36 +51,73 @@ fn auth_filter(
         .untuple_one()
 }
 
-async fn unauthorized_recovery(rejection: warp::Rejection) -> Result<impl Reply, warp::Rejection> {
+/// Returns a bare `Response`, not a one-tuple, and that shape is load-bearing:
+/// `warp::Recover` builds `Extract = (Either<T::Extract, (Ok,)>,)` and `Either`
+/// is `pub(crate)`, so `unify()` can only collapse it when `T::Extract` equals
+/// `(Ok,)`. Returning `(Response,)` here would make the two sides different
+/// types and leave the `Either` impossible to name.
+async fn unauthorized_recovery(rejection: Rejection) -> Result<Response, Rejection> {
     if rejection.find::<Unauthorized>().is_some() {
         Ok(warp::reply::with_status(
             warp::reply::json(&serde_json::json!({"error": "unauthorized"})),
             warp::http::StatusCode::UNAUTHORIZED,
-        ))
+        )
+        .into_response())
     } else {
         Err(rejection)
     }
 }
 
-/// Builds the full route tree. `metrics` renders the /metrics body; pass a
-/// handle from `install_recorder()` in production, or a fresh
-/// `PrometheusBuilder::new().build_recorder().handle()` in tests.
+/// Wraps the route tree in the RED pair.
+///
+/// Sits outside `recover` on purpose: a 401, a 404 and a 405 are exactly the
+/// responses an operator needs to see counted, and they never reach a handler,
+/// so instrumenting the handlers would miss them entirely.
+fn with_metrics<F>(inner: F) -> impl Filter<Extract = ((Response,),), Error = Rejection> + Clone
+where
+    F: Filter<Extract = (Response,), Error = Rejection> + Clone + Send,
+{
+    warp::method()
+        .and(warp::path::full())
+        // Filter order guarantees this is evaluated before the handler runs.
+        .and(warp::any().map(Instant::now))
+        .and(inner)
+        .map(
+            |method: warp::http::Method,
+             path: warp::path::FullPath,
+             started: Instant,
+             response: Response| {
+                metrics::record_http_request(
+                    method.as_str(),
+                    metrics::route_label(path.as_str()),
+                    response.status().as_u16(),
+                    started.elapsed(),
+                );
+                (response,)
+            },
+        )
+}
+
+/// Builds the full route tree. `metrics_handle` renders the /metrics body;
+/// pass a handle from `metrics::prometheus_builder()?.install_recorder()` in
+/// production, or a `build_recorder().handle()` in tests.
 pub fn routes(
     db_path: String,
     api_key: Option<String>,
-    metrics: metrics_exporter_prometheus::PrometheusHandle,
-) -> impl Filter<Extract = impl Reply> + Clone {
+    metrics_handle: PrometheusHandle,
+) -> impl Filter<Extract = ((Response,),), Error = Rejection> + Clone {
     let db_filter = warp::any().map(move || db_path.clone());
 
-    let api_health =
-        warp::path!("health").map(|| warp::reply::json(&serde_json::json!({"status": "ok"})));
+    let api_health = warp::path!("health")
+        .map(|| warp::reply::json(&serde_json::json!({"status": "ok"})).into_response());
 
     let api_metrics = warp::path!("metrics").map(move || {
         warp::reply::with_header(
-            metrics.render(),
+            metrics_handle.render(),
             "Content-Type",
             "text/plain; version=0.0.4; charset=utf-8",
         )
+        .into_response()
     });
 
     let api_stats = warp::path!("api" / "stats")
@@ -85,6 +126,7 @@ pub fn routes(
             warp::reply::json(
                 &AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate(),
             )
+            .into_response()
         });
 
     let api_candidates = warp::path!("api" / "candidates")
@@ -92,7 +134,7 @@ pub fn routes(
         .map(|dp: String| {
             let db = Database::new(&dp).unwrap();
             let candidates = db.get_all_candidates().unwrap_or_default();
-            warp::reply::json(&candidates)
+            warp::reply::json(&candidates).into_response()
         });
 
     let api_candidate = warp::path!("api" / "candidate" / String)
@@ -100,7 +142,7 @@ pub fn routes(
         .map(|id: String, dp: String| {
             let db = Database::new(&dp).unwrap();
             let analytics = AnalyticsEngine::new(db);
-            warp::reply::json(&analytics.candidate_scorecard(&id))
+            warp::reply::json(&analytics.candidate_scorecard(&id)).into_response()
         });
 
     let api_github = warp::path!("api" / "github" / "sync")
@@ -111,27 +153,42 @@ pub fn routes(
             warp::reply::json(&serde_json::json!({
                 "candidate": candidate, "status": "synced", "commits": 0, "prs": 0
             }))
+            .into_response()
         });
 
-    let web = warp::fs::dir("web/");
+    let web = warp::fs::dir("web/").map(warp::Reply::into_response);
 
     let protected = api_metrics
         .or(api_stats)
+        .unify()
         .or(api_candidates)
+        .unify()
         .or(api_candidate)
+        .unify()
         .or(api_github)
-        .or(web);
+        .unify()
+        .or(web)
+        .unify();
 
-    api_health
-        .or(auth_filter(api_key).and(protected))
-        .recover(unauthorized_recovery)
+    // `unify` after every `.or` and after `recover`: each of those introduces
+    // a `warp::Either` that is crate-private, so `unify()` is the only public
+    // way to get back to a single `(Response,)`. `auth_filter` already yields
+    // `()`, which warp's `Combine` flattens away, so no `map` is needed.
+    with_metrics(
+        api_health
+            .or(auth_filter(api_key).and(protected))
+            .unify()
+            .recover(unauthorized_recovery)
+            .unify(),
+    )
 }
 
 pub async fn start_server(db_path: String, addr: std::net::SocketAddr) {
     let api_key = std::env::var("HIREBRIDGE_API_KEY")
         .ok()
         .filter(|k| !k.is_empty());
-    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new()
+    let recorder = metrics::prometheus_builder()
+        .expect("invalid Prometheus bucket configuration")
         .install_recorder()
         .expect("failed to install Prometheus recorder");
 

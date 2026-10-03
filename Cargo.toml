@@ -18,8 +18,11 @@ tempfile = "3.27.0"
 tokio = { version = "1.53.1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+# metrics and metrics-exporter-prometheus must resolve to the same metrics crate
+# minor. They are separate copies otherwise, and install_recorder() then populates a
+# global recorder that our counter!/histogram! macros never read.
 metrics = "0.24"
-metrics-exporter-prometheus = "0.15"
+metrics-exporter-prometheus = "0.17"
 warp = { version = "0.4", features = ["server", "test"] }
 
 [dev-dependencies]

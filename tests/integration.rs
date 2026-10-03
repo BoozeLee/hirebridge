@@ -9,21 +9,73 @@ use hirebridge::profdev::{
 use hirebridge::serve::routes;
 use hirebridge::tamper::TamperDetector;
 use hirebridge::verify::Verifier;
+use metrics_exporter_prometheus::PrometheusHandle;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Instant;
 
-fn test_routes(api_key: Option<&str>) -> impl warp::Filter<Extract = impl warp::Reply> + Clone {
-    // Leak the tempdir so the DB path stays valid for the lifetime of the filter.
+/// Leaks the tempdir so the DB path stays valid for the lifetime of the filter.
+fn test_db_path() -> String {
     let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-    let db_path = dir
-        .path()
+    dir.path()
         .join("auth-test.db")
         .to_string_lossy()
-        .to_string();
+        .to_string()
+}
+
+fn test_routes(api_key: Option<&str>) -> impl warp::Filter<Extract = impl warp::Reply> + Clone {
     let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
         .build_recorder()
         .handle();
-    routes(db_path, api_key.map(str::to_string), metrics)
+    routes(test_db_path(), api_key.map(str::to_string), metrics)
+}
+
+/// Installs the process-wide recorder exactly once, via the same builder the
+/// server uses. A private recorder would prove nothing here: the failure mode
+/// this file guards is a recorder the handlers cannot see at all.
+fn global_metrics() -> PrometheusHandle {
+    static HANDLE: OnceLock<PrometheusHandle> = OnceLock::new();
+    HANDLE
+        .get_or_init(|| {
+            hirebridge::metrics::prometheus_builder()
+                .expect("bucket configuration is valid")
+                .install_recorder()
+                .expect("the global recorder installs once per process")
+        })
+        .clone()
+}
+
+/// Routes wired to the process-wide recorder, so `counter!`/`histogram!` calls
+/// inside handlers land somewhere renderable.
+fn test_routes_recording(
+    api_key: Option<&str>,
+) -> impl warp::Filter<Extract = impl warp::Reply> + Clone {
+    routes(
+        test_db_path(),
+        api_key.map(str::to_string),
+        global_metrics(),
+    )
+}
+
+/// Value of the first exposition line for `series`, or `None` when the series
+/// has never been touched. Counters render as absolute values, so callers must
+/// compare deltas rather than absolutes — the recorder is process-wide.
+fn series_value(body: &str, series: &str) -> Option<f64> {
+    body.lines()
+        .find(|line| line.starts_with(series) && line.contains("} "))
+        .and_then(|line| line.split_whitespace().next_back())
+        .and_then(|value| value.parse().ok())
+}
+
+/// True when some `_bucket` line of `metric` carries `needle` and the given
+/// `le`. Label order inside the braces is not part of the Prometheus contract,
+/// so the match is deliberately order-independent.
+fn has_bucket(body: &str, metric: &str, needle: &str, le: &str) -> bool {
+    let prefix = format!("{metric}_bucket{{");
+    let bound = format!("le=\"{le}\"");
+    body.lines()
+        .filter(|line| line.starts_with(&prefix))
+        .any(|line| line.contains(needle) && line.contains(&bound))
 }
 
 #[tokio::test]
@@ -253,19 +305,27 @@ fn github_client_repo_path_parses_url() {
 #[test]
 fn run_timed_returns_output_and_zero_exit() {
     let tmp = tempfile::tempdir().unwrap();
-    let (output, code) = exec::run_timed("echo ok", tmp.path(), 5).unwrap();
+    let (output, code, elapsed) = exec::run_timed("echo ok", tmp.path(), 5).unwrap();
     assert_eq!(code, 0);
     assert!(output.contains("ok"), "output was: {output}");
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "reported duration {elapsed:?} exceeded the enforced timeout"
+    );
 }
 
 #[test]
 fn run_timed_kills_hanging_command() {
     let tmp = tempfile::tempdir().unwrap();
     let start = Instant::now();
-    let (output, code) = exec::run_timed("sleep 30", tmp.path(), 1).unwrap();
+    let (output, code, elapsed) = exec::run_timed("sleep 30", tmp.path(), 1).unwrap();
     assert_eq!(code, exec::TIMEOUT_EXIT_CODE);
     assert!(output.contains("timed out"), "output was: {output}");
     assert!(start.elapsed().as_secs() < 10, "timeout was not enforced");
+    assert!(
+        elapsed.as_secs_f64() >= 1.0,
+        "reported duration {elapsed:?} is shorter than the enforced timeout"
+    );
 }
 
 #[test]
@@ -353,4 +413,99 @@ fn aggregate_stats_reflect_recorded_claims() {
     assert_eq!(stats.total_passes, 1);
     assert_eq!(stats.total_fails, 0);
     assert!((stats.overall_pass_rate - 50.0).abs() < 1e-9);
+}
+
+#[tokio::test]
+async fn http_metrics_render_real_series_with_the_http_bucket_set() {
+    let api = test_routes_recording(None);
+
+    for _ in 0..10 {
+        let res = warp::test::request()
+            .path("/api/candidates")
+            .reply(&api)
+            .await;
+        assert_eq!(res.status(), 200, "/api/candidates should answer 200");
+    }
+
+    let body = global_metrics().render();
+    // `/api/candidates` is not touched by any other test in this binary, so the
+    // delta below is exact rather than "at least".
+    let series =
+        "http_requests_total{method=\"GET\",route=\"/api/candidates\",status_class=\"2xx\"}";
+    assert_eq!(
+        series_value(&body, series),
+        Some(10.0),
+        "counter must move by exactly the requests made:\n{body}"
+    );
+
+    let duration = "route=\"/api/candidates\"";
+    assert!(
+        has_bucket(&body, "http_request_duration_seconds", duration, "0.05"),
+        "http histogram is missing its finest bucket:\n{body}"
+    );
+    assert!(
+        has_bucket(&body, "http_request_duration_seconds", duration, "5"),
+        "http histogram is missing its coarsest finite bucket:\n{body}"
+    );
+    assert!(
+        !has_bucket(&body, "http_request_duration_seconds", duration, "60"),
+        "the verification histogram's 60s bound leaked into the http histogram:\n{body}"
+    );
+
+    // Negative control: a route no request ever reached must have no series at
+    // all, otherwise "the counter moved" proves nothing.
+    assert_eq!(
+        series_value(
+            &body,
+            "http_requests_total{method=\"POST\",route=\"/api/github/sync\""
+        ),
+        None,
+        "an unvisited route must not have a series:\n{body}"
+    );
+}
+
+#[test]
+fn verification_histogram_reports_gate_pass_and_fail_with_its_own_buckets() {
+    let repo = tempfile::tempdir().unwrap();
+    make_git_repo(repo.path());
+    let mut passing = Claim::new(
+        "cand-metrics-pass",
+        "Metrics pass",
+        Some(&format!("file://{}", repo.path().display())),
+    );
+    passing.add_command("cat Cargo.toml", Some("fixture"), 5);
+
+    let mut failing = Claim::new(
+        "cand-metrics-fail",
+        "Metrics fail",
+        Some("file:///nonexistent/hb-nope"),
+    );
+    failing.add_command("echo hi", None, 5);
+
+    let verifier = Verifier::new();
+    assert_eq!(
+        verifier.verify(&passing).unwrap().status,
+        VerificationStatus::Pass
+    );
+    assert_eq!(
+        verifier.verify(&failing).unwrap().status,
+        VerificationStatus::Fail
+    );
+
+    let body = global_metrics().render();
+    for outcome in ["pass", "fail"] {
+        let series = format!("layer=\"gate\",outcome=\"{outcome}\"");
+        assert!(
+            has_bucket(&body, "verification_duration_seconds", &series, "0.1"),
+            "verification histogram missing le=0.1 for {series}:\n{body}"
+        );
+        assert!(
+            has_bucket(&body, "verification_duration_seconds", &series, "60"),
+            "verification histogram missing le=60 for {series}:\n{body}"
+        );
+        assert!(
+            !has_bucket(&body, "verification_duration_seconds", &series, "0.05"),
+            "the http histogram's 0.05 bound leaked into the verification histogram for {series}:\n{body}"
+        );
+    }
 }
