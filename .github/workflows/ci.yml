@@ -30,10 +30,16 @@ jobs:
       - name: Test
         run: cargo test
 
+      # `rustsec/audit-action` does not exist. It was renamed to
+      # `audit-check`, and referencing the old name fails the job during
+      # "Prepare all required actions" -- before a single step runs. That is
+      # why every CI run in this repo's history is red and why build, clippy,
+      # fmt and test had never actually executed: the whole gate was
+      # unreachable. `token` is a required input on audit-check.
       - name: Audit
-        uses: rustsec/audit-action@v1
+        uses: rustsec/audit-check@v2
         with:
-          command: audit
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   dashboard:
     runs-on: ubuntu-latest
@@ -104,8 +110,15 @@ jobs:
       - name: Run tests
         run: cargo test
 
+      # This was `run: cargo audit`, which fails on a clean runner because
+      # nothing here installs the cargo-audit binary -- dtolnay/rust-toolchain
+      # ships the compiler, not cargo-audit. Same latent break as the build
+      # job, on a path that had simply never been exercised. The action runs
+      # the same tool without needing it preinstalled.
       - name: Run audit
-        run: cargo audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload binary
         uses: softprops/action-gh-release@v1
