@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 
 pub const TIMEOUT_EXIT_CODE: i32 = 124;
 
-struct Output {
-    stdout: String,
-    stderr: String,
-    exit_code: i32,
+pub(crate) struct Output {
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+    pub(crate) exit_code: i32,
 }
 
-fn wait_with_timeout(
+pub(crate) fn wait_with_timeout(
     child: std::process::Child,
     timeout: Duration,
     timeout_note: String,

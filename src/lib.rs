@@ -5,6 +5,7 @@ pub mod db;
 pub mod exec;
 pub mod github;
 pub mod harness;
+pub mod isolation;
 pub mod metrics;
 pub mod serve;
 pub mod tamper;

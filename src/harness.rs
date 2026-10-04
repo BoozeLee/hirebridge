@@ -140,7 +140,8 @@ impl Harness {
     }
 
     fn run_command(&self, command: &str, cwd: &Path) -> Result<Evidence> {
-        let (output, exit_code, _elapsed) = exec::run_timed(command, cwd, self.timeout_seconds)?;
+        let (output, exit_code, _elapsed) =
+            crate::isolation::run(command, cwd, self.timeout_seconds)?;
 
         Ok(Evidence {
             command: command.to_string(),
