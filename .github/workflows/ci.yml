@@ -166,3 +166,111 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # provenance manifests confuse some pullers; the plain image is enough here
           provenance: false
+
+  # The artifact gate. Not a deploy: there is nowhere to deploy to, and a job
+  # that reported "deployed to staging" while deploying nothing would be the
+  # fifth version of a control that claims more than it does. What this does
+  # instead is verify the thing that actually ships -- the image pushed to
+  # GHCR by the job above -- by pulling that exact image back and running it.
+  #
+  # Pull, never rebuild. A rebuild tests the Dockerfile; pulling tests the
+  # artifact someone will deploy, which is a different and more useful claim.
+  staging:
+    needs: docker
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GHCR to read the image just pushed
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull and smoke test the published image
+        run: |
+          set -euo pipefail
+
+          # docker/metadata-action's `type=semver,pattern={{version}}` strips
+          # the leading v, so tag v1.2.3 is published as 1.2.3. Using
+          # github.ref_name directly would look for a tag that was never
+          # pushed and fail on a perfectly good build.
+          TAG="${GITHUB_REF_NAME#v}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY}:${TAG}"
+          echo "Verifying ${IMAGE}"
+
+          # If this fails, the image is not actually in the registry, and that
+          # is the finding -- not something to retry around.
+          docker pull "${IMAGE}"
+
+          docker run -d --name hirebridge -p 8080:8080 \
+            -e HIREBRIDGE_DB_PATH=/data/hirebridge.db \
+            -e HIREBRIDGE_TEMP_DIR=/tmp/hirebridge \
+            -e HIREBRIDGE_SERVER_ADDR=0.0.0.0:8080 \
+            "${IMAGE}"
+
+          # Wait on the endpoint the product actually serves, not on the
+          # container's HEALTHCHECK. That is deliberate: some image formats
+          # (OCI, which podman writes by default) drop HEALTHCHECK entirely,
+          # and polling `.State.Health.Status` then fails or never resolves.
+          # Polling /health is what the gate cares about, so poll /health --
+          # and fail if it never comes up, rather than falling through to the
+          # assertions after a silent timeout.
+          ready=0
+          for i in $(seq 1 30); do
+            running=$(docker inspect -f '{{.State.Running}}' hirebridge 2>/dev/null || echo false)
+            if [ "${running}" != "true" ]; then
+              echo "::error::container exited before becoming ready"
+              docker logs hirebridge || true
+              exit 1
+            fi
+            if curl -sf -m 5 http://127.0.0.1:8080/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "${ready}" != "1" ]; then
+            echo "::error::the container never answered /health"
+            docker logs hirebridge || true
+            exit 1
+          fi
+
+          # Each assertion checks a real response. A curl that connects and
+          # gets a 500 does not count as a pass.
+          #
+          # The needle is matched literally, so quote characters are part of
+          # what is being searched for. The JSON endpoints assert quoted keys;
+          # the two text endpoints must be given unquoted needles, or the
+          # assertion can never succeed no matter how correct the build is.
+          check() {
+            local path="$1" expect="$2" body
+            body=$(curl -sf -m 10 "http://127.0.0.1:8080${path}" || true)
+            if [ -z "${body}" ]; then
+              echo "::error::${path} returned nothing"
+              docker logs hirebridge || true
+              exit 1
+            fi
+            case "${body}" in
+              *"${expect}"*) echo "ok  ${path} contains ${expect}" ;;
+              *)
+                echo "::error::${path} did not contain ${expect}"
+                docker logs hirebridge || true
+                exit 1
+                ;;
+            esac
+          }
+
+          check /health '"status":"ok"'
+          check /api/stats '"total_candidates"'
+          check / 'HireBridge Dashboard'
+          # The dashboard is served from the image's /app/web copy. If that
+          # COPY is ever dropped, every API check still passes and the product
+          # is a blank page -- so the token layer is asserted too.
+          check /src/tokens.css '--color-accent'
+
+          echo "Published image ${IMAGE} is pullable, starts, and serves."
+          docker logs hirebridge --tail 20 || true

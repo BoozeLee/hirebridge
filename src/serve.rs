@@ -98,6 +98,38 @@ where
         )
 }
 
+/// Opens the database for a request, turning an unopenable path into a 500.
+///
+/// This used to be `Database::new(&dp).unwrap()`. That panicked inside a tokio
+/// worker thread, so a request against an unopenable database killed the worker
+/// rather than answering — and the published image hit it on a bare
+/// `docker run`, because the image never creates the directory it defaults
+/// `HIREBRIDGE_DB_PATH` to. Repeated requests would drain the worker pool and
+/// hang the server, which is a denial of service reachable by anyone who can
+/// reach the port.
+///
+/// A bad database path is a server misconfiguration. It belongs in a 500 body
+/// that says so, not in a panic that takes the request path with it.
+///
+/// The error is boxed because `warp::reply::Response` is a large type and
+/// clippy is right that putting one in every `Err` variant is a cost paid at
+/// every call site for a path that is almost never taken.
+fn open_db(db_path: &str) -> Result<Database, Box<Response>> {
+    Database::new(db_path).map_err(|e| {
+        tracing::error!(%db_path, error = %e, "could not open the database");
+        Box::new(
+            warp::reply::with_status(
+                warp::reply::json(&serde_json::json!({
+                    "error": "database_unavailable",
+                    "detail": format!("Could not open the database at {db_path}: {e}"),
+                })),
+                warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+            )
+            .into_response(),
+        )
+    })
+}
+
 /// Builds the full route tree. `metrics_handle` renders the /metrics body;
 /// pass a handle from `metrics::prometheus_builder()?.install_recorder()` in
 /// production, or a `build_recorder().handle()` in tests.
@@ -123,16 +155,20 @@ pub fn routes(
     let api_stats = warp::path!("api" / "stats")
         .and(db_filter.clone())
         .map(|dp: String| {
-            warp::reply::json(
-                &AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate(),
-            )
-            .into_response()
+            let db = match open_db(&dp) {
+                Ok(db) => db,
+                Err(response) => return *response,
+            };
+            warp::reply::json(&AnalyticsEngine::new(db).aggregate_pass_rate()).into_response()
         });
 
     let api_candidates = warp::path!("api" / "candidates")
         .and(db_filter.clone())
         .map(|dp: String| {
-            let db = Database::new(&dp).unwrap();
+            let db = match open_db(&dp) {
+                Ok(db) => db,
+                Err(response) => return *response,
+            };
             let candidates = db.get_all_candidates().unwrap_or_default();
             warp::reply::json(&candidates).into_response()
         });
@@ -140,7 +176,10 @@ pub fn routes(
     let api_candidate = warp::path!("api" / "candidate" / String)
         .and(db_filter.clone())
         .map(|id: String, dp: String| {
-            let db = Database::new(&dp).unwrap();
+            let db = match open_db(&dp) {
+                Ok(db) => db,
+                Err(response) => return *response,
+            };
             let analytics = AnalyticsEngine::new(db);
             warp::reply::json(&analytics.candidate_scorecard(&id)).into_response()
         });

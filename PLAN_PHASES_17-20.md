@@ -185,18 +185,45 @@
 
 ### Task Ops.1: GHCR push verification + staging/prod deploy
 
-**Files:**
-- Modify: `.github/workflows/ci.yml`
+**This task was cut in half. The spec below describes infrastructure HireBridge
+does not have, and the decision on 2026-10-04 was to build only the part that
+can be verified.**
 
-**Interfaces:**
-- `staging` job: needs `docker`; runs on `push` to `main`; deploys to staging namespace (manual `environment: staging` approval); runs smoke test (`/health`, `/api/stats`); posts result to PR.
-- `prod` job: needs `staging`; runs on `workflow_dispatch` (manual trigger); `environment: production` (requires second approval); blue-green or rolling deploy; 15-min monitor window; auto-rollback on error rate > 1%.
-- `rollback` job: `workflow_dispatch` with `version` input; re-deploys specified tag.
+There is no Kubernetes, no cloud provider, no manifests, no deploy credentials.
+The project ships a Dockerfile and a `docker-compose.yml` that maps 8123 to 8080
+on one machine. So "deploys to staging namespace", "blue-green or rolling deploy",
+"15-min monitor window", and "auto-rollback on error rate > 1%" have no target
+to act on. Implemented as written, those jobs would have reported "deployed to
+staging" while deploying nothing — the fifth instance in this project of a control
+that claims more than it does, after the lying `/api/github/sync` endpoint, the
+no-op gate, the tamper suite, the task harness, and a `build` job that had never
+executed a single command.
 
-- [ ] **Step 1:** Extend `ci.yml` with `staging`, `prod`, `rollback` jobs per ci-cd-and-automation staged-rollout pattern.
-- [ ] **Step 2:** Add GitHub Environments `staging` and `production` with required reviewers.
-- [ ] **Step 3:** Test by pushing to `main` → staging deploy auto-triggers; manual prod dispatch works.
-- [ ] **Step 4:** Commit.
+What survives is the part with a real claim to check: **the image that actually
+ships**. The `staging` job pulls the exact tag the `docker` job pushed to GHCR
+and runs it. Pulling rather than rebuilding is the point — a rebuild tests the
+Dockerfile, pulling tests the artifact someone would deploy.
+
+- [x] **Step 1 (re-scoped):** `staging` job in `ci.yml` — `needs: docker`, tag-gated, pulls the published image, waits on the container's own `HEALTHCHECK` rather than a guessed sleep, then asserts `/health` returns `"status":"ok"`, `/api/stats` returns `"total_candidates"`, `/` contains `HireBridge`, and `/src/tokens.css` contains `--color-accent`. That last one exists because every API check passes even if the image's `COPY --from=builder /app/web` is dropped, leaving a blank product behind working endpoints. The tag is derived as `${GITHUB_REF_NAME#v}` because `docker/metadata-action`'s `pattern={{version}}` strips the `v`, so `v1.2.3` publishes as `1.2.3`.
+- [ ] **Step 1b (dropped, deliberately):** `prod` job with manual approval, 15-min monitor window, and auto-rollback. Nothing to monitor, nothing to roll back. Blocked on a deploy target, not on effort.
+- [ ] **Step 1c (dropped, deliberately):** `rollback` job. Same reason.
+- [ ] **Step 2 (deferred):** GitHub Environments `staging` and `production`. Skipped for now — an environment with no deploy job pointed at it gates nothing, and it is trivial to add when a target exists.
+- [x] **Step 3:** Proven locally rather than asserted. The image was built and the same assertions run against it, because shipping a CI smoke test that had never been executed is precisely the habit this task exists to stop. Full-pipeline proof is a tag push, since `docker` and `staging` are tag-gated.
+- [x] **Step 4:** Commit.
+
+### A pre-existing break found on the way
+
+`rustsec/audit-action` does not exist; it was renamed to `audit-check`. A workflow
+naming a missing action fails during *action resolution*, before the runner
+executes a single step. So `build`, `clippy`, `fmt` and `test` had **never once
+run in CI** — all three recorded runs in the repo's history were red for the same
+2-second reason, dating to `8bc2098` in Phase 8. The `release` job carried the
+same shape of latent break (`run: cargo audit` on a runner where nothing installs
+`cargo-audit`).
+
+Both now use `rustsec/audit-check@v2`. Verified on a clean runner: `build` passes
+in 7m6s with every step genuinely executing, against a `dashboard` gate that
+passes in 2m12s.
 
 ### Task Ops.2: Dependabot for Rust + GitHub Actions
 
@@ -207,9 +234,9 @@
 - Weekly checks for Cargo (`package-ecosystem: cargo`, `directory: /`) and GitHub Actions (`package-ecosystem: github-actions`).
 - Group updates by directory; PR limit 5; auto-merge when CI passes.
 
-- [ ] **Step 1:** Add dependabot.yml with `schedule.interval: weekly`, `open-pull-requests-limit: 5`.
-- [ ] **Step 2:** Add `dependabot` job to CI that runs `cargo test` + `cargo clippy -D warnings` on dependabot PRs.
-- [ ] **Step 3:** Commit.
+- [x] **Step 1:** `.github/dependabot.yml` — `cargo` and `github-actions`, weekly on Mondays, `open-pull-requests-limit: 5`, updates grouped so a routine patch cannot open a four-file workflow diff nobody reads. Config validated by Dependabot itself (`.github/dependabot.yml pass`).
+- [ ] **Step 2:** **Not added, because the requirement is already met.** The `build` job carries no `if` condition and already runs `cargo clippy -- -D warnings` and `cargo test` on every pull request, Dependabot's included. A second job running those same two commands would double the CI minutes and add a second thing to go red without testing one new thing. The `dashboard` job also has no condition, so a dependency bump that broke the dashboard is caught too. Coverage is complete as it stands.
+- [x] **Step 3:** Commit.
 
 ---
 

@@ -136,6 +136,107 @@ async fn auth_disabled_leaves_api_open() {
     assert_eq!(stats.status(), 200);
 }
 
+/// An unopenable database must produce a 500 that says so, not a panic.
+///
+/// Every API handler used to call `Database::new(&dp).unwrap()`. That unwrap
+/// panicked inside the tokio worker serving the request, so a request against
+/// a bad database path took the worker down rather than answering. It was not
+/// hypothetical: the published container image defaulted to a `/data` directory
+/// it never created, so every `/api` request in a fresh `docker run` panicked.
+/// Repeated requests would have drained the worker pool and hung the server,
+/// which makes it a denial of service reachable by anyone who can open the
+/// port.
+#[tokio::test]
+async fn unopenable_database_is_a_500_not_a_panic() {
+    // A path under a file, so the parent directory cannot be a directory.
+    let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+    let blocker = dir.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+    let db_path = blocker
+        .join("nested/hirebridge.db")
+        .to_string_lossy()
+        .to_string();
+    assert!(
+        Database::new(&db_path).is_err(),
+        "fixture must actually be unopenable, or this test proves nothing"
+    );
+
+    let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
+        .build_recorder()
+        .handle();
+    let api = routes(db_path, None, metrics);
+
+    // Liveness is independent of the database and must stay open, or an
+    // orchestrator would restart-loop a server that is merely misconfigured.
+    let health = warp::test::request().path("/health").reply(&api).await;
+    assert_eq!(
+        health.status(),
+        200,
+        "/health should not depend on the database"
+    );
+
+    for path in ["/api/stats", "/api/candidates", "/api/candidate/anyone"] {
+        let res = warp::test::request().path(path).reply(&api).await;
+        assert_eq!(res.status(), 500, "{path} should report a 500");
+        let body = res.body();
+        let parsed: serde_json::Value = serde_json::from_slice(body).unwrap_or_else(|e| {
+            panic!("{path} should return a JSON error body, got {body:?}: {e}")
+        });
+        assert_eq!(
+            parsed["error"], "database_unavailable",
+            "{path} should name the failure, not leave the reader guessing"
+        );
+    }
+}
+
+/// The negative control for the test above: the same requests must be cheap to
+/// serve, because the point of not panicking is that the server is still there
+/// afterwards. A handler that unwrapped would fail this by taking the worker
+/// with it, so this also pins "the server still answers after a bad request".
+#[tokio::test]
+async fn the_server_still_answers_after_repeated_database_failures() {
+    let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+    let blocker = dir.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+    let db_path = blocker
+        .join("nested/hirebridge.db")
+        .to_string_lossy()
+        .to_string();
+
+    let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
+        .build_recorder()
+        .handle();
+    let api = routes(db_path, None, metrics);
+
+    for _ in 0..25 {
+        let res = warp::test::request().path("/api/stats").reply(&api).await;
+        assert_eq!(res.status(), 500);
+    }
+
+    // Still serving, both the failing path and the independent one.
+    assert_eq!(
+        warp::test::request()
+            .path("/health")
+            .reply(&api)
+            .await
+            .status(),
+        200
+    );
+    let good_metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
+        .build_recorder()
+        .handle();
+    let good = routes(test_db_path(), None, good_metrics);
+    assert_eq!(
+        warp::test::request()
+            .path("/api/stats")
+            .reply(&good)
+            .await
+            .status(),
+        200,
+        "a healthy instance must be unaffected by the failing one"
+    );
+}
+
 fn make_git_repo(dir: &Path) -> PathBuf {
     make_git_repo_with(dir, &[("Cargo.toml", "[package]\nname = \"fixture\"\n")])
 }
