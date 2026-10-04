@@ -1,7 +1,7 @@
 use crate::claim::{Evidence, VerificationStatus};
 use crate::exec;
 use crate::metrics;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use chrono::Utc;
 use std::path::Path;
 use std::time::Instant;
@@ -21,6 +21,26 @@ pub enum ExpectedOutcome {
     Pass(String),
     ExitCode(i32),
     Both(String, i32),
+}
+
+/// Rejects an expectation that can never fail.
+///
+/// `Pass("")` and `Both("", _)` ask whether an output contains the empty string,
+/// which every output does, so the task reported `Pass` no matter what the
+/// command did. `ExitCode` on its own is a real check and is allowed through.
+pub fn require_expected_outcome(outcome: &ExpectedOutcome) -> Result<()> {
+    let unfailable = match outcome {
+        ExpectedOutcome::Pass(expected) | ExpectedOutcome::Both(expected, _) => expected.is_empty(),
+        ExpectedOutcome::ExitCode(_) => false,
+    };
+    if unfailable {
+        bail!(
+            "a task expectation of \"\" can never fail, because every output contains the empty \
+             string; pass --expected <TEXT>, or use --outcome exit --exit-code <N> to check the \
+             exit code alone"
+        );
+    }
+    Ok(())
 }
 
 pub struct TaskResult {
@@ -55,6 +75,7 @@ impl Harness {
     }
 
     fn run_task(&self, task: &Task, candidate_id: &str) -> Result<TaskResult> {
+        require_expected_outcome(&task.expected_outcome)?;
         let start = Instant::now();
         let temp_dir = tempfile::tempdir().context("Failed to create temp dir")?;
         if let Some(url) = &task.repo_url {

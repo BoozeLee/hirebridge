@@ -36,10 +36,21 @@ pub struct GitHubPR {
     pub number: u64,
     pub title: String,
     pub state: String,
-    pub merged: bool,
     pub created_at: String,
     pub merged_at: Option<String>,
     pub user: GitHubAuthor,
+}
+
+impl GitHubPR {
+    /// Whether the pull request was merged.
+    ///
+    /// Derived from `merged_at` rather than deserialized. GitHub's pull-request
+    /// *list* response has no `merged` field — only the single-PR endpoint does —
+    /// so declaring one made every list element fail to deserialize and turned
+    /// any real repository into `Failed to parse PRs`.
+    pub fn merged(&self) -> bool {
+        self.merged_at.is_some()
+    }
 }
 
 #[derive(Debug, Deserialize)]

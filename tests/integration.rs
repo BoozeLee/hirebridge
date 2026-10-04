@@ -2,6 +2,7 @@ use hirebridge::claim::{Claim, VerificationStatus};
 use hirebridge::db::Database;
 use hirebridge::exec;
 use hirebridge::github::GitHubClient;
+use hirebridge::harness::{ExpectedOutcome, Harness};
 use hirebridge::mission::{Difficulty, Mission, MissionEvaluator, MissionType};
 use hirebridge::profdev::{
     CompetencyGap, CompetencyProfile, ProfessionalDevEngine, SkillLevel, SkillProficiency,
@@ -983,4 +984,74 @@ fn two_claims_in_the_same_second_get_different_ids() {
         first.id, second.id,
         "claims created in the same second must not share an id"
     );
+}
+
+/// A pull request exactly as GitHub's *list* endpoint returns it: `merged` is
+/// absent, and only `merged_at` says whether it was merged. Declaring a `merged`
+/// field made every list element fail to deserialize, so `git-hub-sync` could
+/// never succeed against a real repository.
+const GITHUB_LIST_PR: &str = r#"{
+  "number": 1,
+  "title": "Fix the gate",
+  "state": "closed",
+  "created_at": "2026-01-02T03:04:05Z",
+  "merged_at": "2026-01-03T04:05:06Z",
+  "user": { "login": "octocat", "id": 583231, "avatar_url": null }
+}"#;
+
+#[test]
+fn a_pull_request_from_the_list_endpoint_deserializes_without_a_merged_field() {
+    let pr: hirebridge::github::GitHubPR =
+        serde_json::from_str(GITHUB_LIST_PR).expect("the list endpoint sends no `merged` field");
+    assert_eq!(pr.number, 1);
+    assert_eq!(pr.state, "closed");
+    assert!(
+        pr.merged(),
+        "merged_at is present, so this pull request was merged"
+    );
+}
+
+#[test]
+fn merged_is_derived_from_merged_at_not_deserialized() {
+    let unmerged = GITHUB_LIST_PR.replace("\"2026-01-03T04:05:06Z\"", "null");
+    let open: hirebridge::github::GitHubPR = serde_json::from_str(&unmerged).unwrap();
+    assert!(
+        !open.merged(),
+        "an unmerged pull request has a null merged_at"
+    );
+}
+
+fn harness_task(outcome: ExpectedOutcome) -> hirebridge::harness::Task {
+    hirebridge::harness::Task {
+        id: "task-expectation".to_string(),
+        title: "prove the expectation matters".to_string(),
+        description: "fixture".to_string(),
+        repo_url: None,
+        setup_commands: Vec::new(),
+        verify_commands: vec!["printf 'zzz-unrelated'".to_string()],
+        timeout_seconds: 30,
+        expected_outcome: outcome,
+    }
+}
+
+#[test]
+fn a_task_that_expects_nothing_is_refused_rather_than_always_passing() {
+    let harness = Harness::new(30);
+    let result = harness.execute_task(&harness_task(ExpectedOutcome::Pass(String::new())), "alice");
+    let Err(err) = result else {
+        panic!("an empty expectation can never fail, so it must not be accepted");
+    };
+    assert!(
+        err.to_string().contains("can never fail"),
+        "unhelpful error: {err}"
+    );
+}
+
+#[test]
+fn a_task_checking_only_its_exit_code_is_still_allowed() {
+    let harness = Harness::new(30);
+    let result = harness
+        .execute_task(&harness_task(ExpectedOutcome::ExitCode(0)), "alice")
+        .expect("an exit-code check is a real check, not a neutered one");
+    assert_eq!(result.status, VerificationStatus::Pass);
 }
