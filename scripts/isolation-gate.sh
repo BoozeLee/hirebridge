@@ -19,6 +19,14 @@ RUNTIME="${1:-${HIREBRIDGE_ISOLATION_RUNTIME:-podman}}"
 IMAGE="${2:-${HIREBRIDGE_ISOLATION_IMAGE:-localhost/hirebridge:test}}"
 UID_NUM="$(id -u)"
 GID_NUM="$(id -g)"
+# The REFUSED_HOME case below has to name the invoking user's home, but that
+# value is interpolated into a payload the container's `sh -c` will parse, so
+# it must be single-quoted or a home path containing a space, quote, `$`,
+# backtick or `;` would be word-split or executed -- and `test ! -e` against a
+# truncated path returns true, turning the case into a false PASS. Close the
+# quote, escape any embedded quote, reopen (the standard ' -> '\'' dance).
+HOST_HOME="${HOME}"
+HOST_HOME_Q="'${HOST_HOME//\'/\'\\\'\'}'"
 
 WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/hirebridge-iso-gate.XXXXXX")"
 chmod 755 "$WORKDIR"
@@ -106,7 +114,7 @@ check "not uid 0" "ok" \
 ###    `/root` exist in the image, so their presence means nothing; the test is
 ###    whether the *invoking user's own home* came along, which it must not.
 check "the invoking user's home is not bind-mounted in" "REFUSED_HOME" \
-  "$(iso 'test ! -e /home/kilisan && echo REFUSED_HOME || echo LEAKED')"
+  "$(iso "test ! -e ${HOST_HOME_Q} && echo REFUSED_HOME || echo LEAKED")"
 check "the workdir is the only writable host path" "REFUSED_HOST" \
   "$(iso 'test ! -w / && echo REFUSED_HOST || echo LEAKED')"
 
