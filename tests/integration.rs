@@ -186,6 +186,77 @@ async fn unopenable_database_is_a_500_not_a_panic() {
             parsed["error"], "database_unavailable",
             "{path} should name the failure, not leave the reader guessing"
         );
+        assert!(
+            !body.is_empty() && !parsed.is_null(),
+            "{path} must not answer as if the database were merely empty"
+        );
+    }
+}
+
+/// A read that fails must not be laundered into empty data.
+///
+/// This is the subtler half of the same defect, and it survived the first fix.
+/// Opening the database could panic, so that got fixed; but *reading* it did
+/// `unwrap_or_default()`, which turned a failed read into an empty list. On
+/// `/api/candidates` and `/api/stats` an empty result is a perfectly ordinary
+/// page — "no candidates yet" — so a broken database rendered exactly like a
+/// fresh one, and the dashboard said so in plain English: no candidates. A
+/// reader had no way to tell "nothing has been submitted" from "this server
+/// cannot read its own database".
+///
+/// The fixture needs care. `Database::new` runs `CREATE TABLE IF NOT EXISTS`
+/// for the whole schema, so opening a blank SQLite file heals it and the read
+/// legitimately succeeds -- a schema-less file cannot produce a failed read,
+/// and a test built on one would pass without testing anything. So
+/// `candidates` is pre-created as a *view* over a table that does not exist.
+/// The name is taken, so the migration skips it, the open succeeds, and the
+/// SELECT fails at prepare time. Open succeeds, read fails: the only shape
+/// that exercises the seam this test is about.
+#[tokio::test]
+async fn a_failed_read_is_not_reported_as_an_empty_database() {
+    let dir: &'static tempfile::TempDir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
+    let db_path = dir.path().join("unreadable-candidates.db");
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE VIEW candidates AS SELECT id, claims_count, pass_count, fail_count \
+             FROM table_that_does_not_exist;",
+        )
+        .unwrap();
+    }
+    // Assert the fixture is the shape we believe it is, so this test cannot go
+    // green for the wrong reason.
+    assert!(
+        Database::new(&db_path.to_string_lossy()).is_ok(),
+        "the open must succeed, or this would be re-testing the panic fix"
+    );
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        assert!(
+            conn.query_row("SELECT 1 FROM candidates", [], |_| Ok(()))
+                .is_err(),
+            "the read must fail, or this test proves nothing"
+        );
+    }
+
+    let metrics = metrics_exporter_prometheus::PrometheusBuilder::new()
+        .build_recorder()
+        .handle();
+    let api = routes(db_path.to_string_lossy().to_string(), None, metrics);
+
+    for path in ["/api/stats", "/api/candidates", "/api/candidate/anyone"] {
+        let res = warp::test::request().path(path).reply(&api).await;
+        assert_eq!(
+            res.status(),
+            500,
+            "{path} read the database and failed, so it must not answer 200 as if the data were empty"
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(res.body())
+            .unwrap_or_else(|e| panic!("{path} should return a JSON error body: {e}"));
+        assert_eq!(
+            parsed["error"], "database_unavailable",
+            "{path} should name the failure"
+        );
     }
 }
 
@@ -833,7 +904,9 @@ fn aggregate_stats_reflect_recorded_claims() {
     db.insert_claim(&b).unwrap();
     db.record_verification(&a.id, "Pass", "[]").unwrap();
 
-    let stats = AnalyticsEngine::new(db).aggregate_pass_rate();
+    let stats = AnalyticsEngine::new(db)
+        .aggregate_pass_rate()
+        .expect("a readable database should aggregate");
     assert_eq!(stats.total_candidates, 2);
     assert_eq!(stats.total_claims, 2);
     assert_eq!(stats.total_passes, 1);

@@ -98,36 +98,39 @@ where
         )
 }
 
-/// Opens the database for a request, turning an unopenable path into a 500.
+/// The 500 every failed database read gets, on the open and on the read alike.
 ///
-/// This used to be `Database::new(&dp).unwrap()`. That panicked inside a tokio
-/// worker thread, so a request against an unopenable database killed the worker
-/// rather than answering — and the published image hit it on a bare
-/// `docker run`, because the image never creates the directory it defaults
-/// `HIREBRIDGE_DB_PATH` to. Repeated requests would drain the worker pool and
-/// hang the server, which is a denial of service reachable by anyone who can
-/// reach the port.
-///
-/// A bad database path is a server misconfiguration. It belongs in a 500 body
-/// that says so, not in a panic that takes the request path with it.
+/// Both halves matter. The open used to panic; the read used to become an
+/// empty list, which on these endpoints is indistinguishable from a real
+/// "no candidates yet". A reader cannot tell a broken database from an empty
+/// one, so the server has to tell them.
+fn database_error(db_path: &str, cause: &dyn std::fmt::Display) -> Box<Response> {
+    tracing::error!(%db_path, error = %cause, "database read failed");
+    Box::new(
+        warp::reply::with_status(
+            warp::reply::json(&serde_json::json!({
+                "error": "database_unavailable",
+                "detail": format!("Could not read the database at {db_path}: {cause}"),
+            })),
+            warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .into_response(),
+    )
+}
+
+/// Runs a read against the database for a request, mapping any failure onto the
+/// same 500. This is the seam that stops a failed read from being laundered
+/// into empty data.
 ///
 /// The error is boxed because `warp::reply::Response` is a large type and
 /// clippy is right that putting one in every `Err` variant is a cost paid at
 /// every call site for a path that is almost never taken.
-fn open_db(db_path: &str) -> Result<Database, Box<Response>> {
-    Database::new(db_path).map_err(|e| {
-        tracing::error!(%db_path, error = %e, "could not open the database");
-        Box::new(
-            warp::reply::with_status(
-                warp::reply::json(&serde_json::json!({
-                    "error": "database_unavailable",
-                    "detail": format!("Could not open the database at {db_path}: {e}"),
-                })),
-                warp::http::StatusCode::INTERNAL_SERVER_ERROR,
-            )
-            .into_response(),
-        )
-    })
+fn read_db<T>(
+    db_path: &str,
+    read: impl FnOnce(Database) -> rusqlite::Result<T>,
+) -> Result<T, Box<Response>> {
+    let db = Database::new(db_path).map_err(|e| database_error(db_path, &e))?;
+    read(db).map_err(|e| database_error(db_path, &e))
 }
 
 /// Builds the full route tree. `metrics_handle` renders the /metrics body;
@@ -155,33 +158,28 @@ pub fn routes(
     let api_stats = warp::path!("api" / "stats")
         .and(db_filter.clone())
         .map(|dp: String| {
-            let db = match open_db(&dp) {
-                Ok(db) => db,
-                Err(response) => return *response,
-            };
-            warp::reply::json(&AnalyticsEngine::new(db).aggregate_pass_rate()).into_response()
+            match read_db(&dp, |db| AnalyticsEngine::new(db).aggregate_pass_rate()) {
+                Ok(stats) => warp::reply::json(&stats).into_response(),
+                Err(response) => *response,
+            }
         });
 
     let api_candidates = warp::path!("api" / "candidates")
         .and(db_filter.clone())
-        .map(|dp: String| {
-            let db = match open_db(&dp) {
-                Ok(db) => db,
-                Err(response) => return *response,
-            };
-            let candidates = db.get_all_candidates().unwrap_or_default();
-            warp::reply::json(&candidates).into_response()
-        });
+        .map(
+            |dp: String| match read_db(&dp, |db| db.get_all_candidates()) {
+                Ok(candidates) => warp::reply::json(&candidates).into_response(),
+                Err(response) => *response,
+            },
+        );
 
     let api_candidate = warp::path!("api" / "candidate" / String)
         .and(db_filter.clone())
         .map(|id: String, dp: String| {
-            let db = match open_db(&dp) {
-                Ok(db) => db,
-                Err(response) => return *response,
-            };
-            let analytics = AnalyticsEngine::new(db);
-            warp::reply::json(&analytics.candidate_scorecard(&id)).into_response()
+            match read_db(&dp, |db| AnalyticsEngine::new(db).candidate_scorecard(&id)) {
+                Ok(scorecard) => warp::reply::json(&scorecard).into_response(),
+                Err(response) => *response,
+            }
         });
 
     // This endpoint used to answer `{"status":"synced","commits":0,"prs":0}`
