@@ -98,6 +98,41 @@ where
         )
 }
 
+/// The 500 every failed database read gets, on the open and on the read alike.
+///
+/// Both halves matter. The open used to panic; the read used to become an
+/// empty list, which on these endpoints is indistinguishable from a real
+/// "no candidates yet". A reader cannot tell a broken database from an empty
+/// one, so the server has to tell them.
+fn database_error(db_path: &str, cause: &dyn std::fmt::Display) -> Box<Response> {
+    tracing::error!(%db_path, error = %cause, "database read failed");
+    Box::new(
+        warp::reply::with_status(
+            warp::reply::json(&serde_json::json!({
+                "error": "database_unavailable",
+                "detail": format!("Could not read the database at {db_path}: {cause}"),
+            })),
+            warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .into_response(),
+    )
+}
+
+/// Runs a read against the database for a request, mapping any failure onto the
+/// same 500. This is the seam that stops a failed read from being laundered
+/// into empty data.
+///
+/// The error is boxed because `warp::reply::Response` is a large type and
+/// clippy is right that putting one in every `Err` variant is a cost paid at
+/// every call site for a path that is almost never taken.
+fn read_db<T>(
+    db_path: &str,
+    read: impl FnOnce(Database) -> rusqlite::Result<T>,
+) -> Result<T, Box<Response>> {
+    let db = Database::new(db_path).map_err(|e| database_error(db_path, &e))?;
+    read(db).map_err(|e| database_error(db_path, &e))
+}
+
 /// Builds the full route tree. `metrics_handle` renders the /metrics body;
 /// pass a handle from `metrics::prometheus_builder()?.install_recorder()` in
 /// production, or a `build_recorder().handle()` in tests.
@@ -123,26 +158,28 @@ pub fn routes(
     let api_stats = warp::path!("api" / "stats")
         .and(db_filter.clone())
         .map(|dp: String| {
-            warp::reply::json(
-                &AnalyticsEngine::new(Database::new(&dp).unwrap()).aggregate_pass_rate(),
-            )
-            .into_response()
+            match read_db(&dp, |db| AnalyticsEngine::new(db).aggregate_pass_rate()) {
+                Ok(stats) => warp::reply::json(&stats).into_response(),
+                Err(response) => *response,
+            }
         });
 
     let api_candidates = warp::path!("api" / "candidates")
         .and(db_filter.clone())
-        .map(|dp: String| {
-            let db = Database::new(&dp).unwrap();
-            let candidates = db.get_all_candidates().unwrap_or_default();
-            warp::reply::json(&candidates).into_response()
-        });
+        .map(
+            |dp: String| match read_db(&dp, |db| db.get_all_candidates()) {
+                Ok(candidates) => warp::reply::json(&candidates).into_response(),
+                Err(response) => *response,
+            },
+        );
 
     let api_candidate = warp::path!("api" / "candidate" / String)
         .and(db_filter.clone())
         .map(|id: String, dp: String| {
-            let db = Database::new(&dp).unwrap();
-            let analytics = AnalyticsEngine::new(db);
-            warp::reply::json(&analytics.candidate_scorecard(&id)).into_response()
+            match read_db(&dp, |db| AnalyticsEngine::new(db).candidate_scorecard(&id)) {
+                Ok(scorecard) => warp::reply::json(&scorecard).into_response(),
+                Err(response) => *response,
+            }
         });
 
     // This endpoint used to answer `{"status":"synced","commits":0,"prs":0}`

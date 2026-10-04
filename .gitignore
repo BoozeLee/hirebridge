@@ -1,1 +1,4 @@
 /target
+# Written by the dashboard CI job, which seeds a database for the gate to
+# render. It is a test fixture, not state worth keeping.
+ci.db

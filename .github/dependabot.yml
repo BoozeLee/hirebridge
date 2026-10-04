@@ -1,0 +1,60 @@
+# Dependabot for HireBridge.
+#
+# Two ecosystems, because the project has exactly two dependency surfaces: the
+# Cargo workspace and the Actions used by CI. The `groups` blocks matter more
+# than they look — without them a single `actions/*` bump opens a PR that
+# touches four workflow files, and four-file PRs are how a routine patch turns
+# into an unreviewable diff nobody reads.
+
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - rust
+    commit-message:
+      prefix: "build(cargo)"
+    groups:
+      # Cargo.lock churn is reviewable as a unit. Ten crates in one PR is a
+      # question a reviewer can answer; ten PRs is ten interruptions.
+      cargo-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "ci(actions)"
+    groups:
+      # Patch bumps of the same action are one PR. A major bump stays on its
+      # own so a breaking change cannot hide behind three unrelated patches.
+      actions-patch:
+        update-types:
+          - patch
+        patterns:
+          - "*"
+      actions-minor:
+        update-types:
+          - minor
+        patterns:
+          - "*"

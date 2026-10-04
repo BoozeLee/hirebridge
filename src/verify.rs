@@ -115,7 +115,7 @@ impl Verifier {
 
         for cmd in &claim.verification_commands {
             let (output, exit_code, _elapsed) =
-                exec::run_timed(&cmd.command, repo, self.timeout_seconds)?;
+                crate::isolation::run(&cmd.command, repo, self.timeout_seconds)?;
             let stdout_ok = cmd
                 .expected_output
                 .as_ref()

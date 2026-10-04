@@ -1,0 +1,135 @@
+/* HireBridge dashboard design tokens.
+ *
+ * Every value the dashboard renders comes from here. Nothing in a component
+ * file may hardcode a colour, radius, or step: that is what makes "the
+ * dashboard uses the project's design tokens" a checkable claim rather than
+ * an intention.
+ *
+ * The palette is the one the project already ships. Where a token had to be
+ * added, the comment says which WCAG criterion forced it and what the
+ * measured ratio is, so the next person can re-derive it instead of trusting
+ * it. Ratios are against --color-bg unless stated otherwise.
+ */
+
+:root {
+  /* ---- Surfaces -------------------------------------------------------
+   * Four steps, dark to lighter. `raised` exists so the output pane can sit
+   * inside a card without a second border; at 1px of #30363d on #161b22 the
+   * pane would otherwise read as the same plane as the card around it.
+   */
+  --color-bg: #0d1117;
+  --color-surface: #161b22;
+  --color-raised: #21262d;
+  --color-border: #30363d;
+  --color-border-subtle: #21262d;
+
+  /* ---- Text -----------------------------------------------------------
+   * All four pass 1.4.3 (4.5:1) on both --color-bg and --color-surface.
+   * Measured: text 12.26 / 11.21, muted 6.15 / 5.62, accent 7.49 / 6.85.
+   */
+  --color-text: #c9d1d9;   /* 12.26 on bg, 11.21 on surface */
+  --color-muted: #8b949e;  /* 6.15 on bg, 5.62 on surface */
+  --color-accent: #58a6ff; /* 7.49 on bg, 6.85 on surface */
+
+  /* ---- Status ---------------------------------------------------------
+   * These carry meaning, so they are never the only signal. Each status is
+   * also rendered with a text label and a glyph; see base.css. Measured on
+   * bg: pass 7.45, fail 5.65, pending 7.50.
+   */
+  --color-pass: #3fb950;
+  --color-fail: #f85149;
+  --color-pending: #d29922;
+
+  /* ---- Action ---------------------------------------------------------
+   * --color-on-accent is the one addition to the shipped palette, and it is
+   * not a new hue: white is what makes a label legible on the green fill.
+   * The inherited --color-text on --color-accent-green measures 3.00:1, which
+   * fails 1.4.3 for normal-size text. White on the same fill is 4.63:1.
+   */
+  --color-accent-green: #238636;
+  --color-on-accent: #ffffff;
+  /* --color-accent-green-hover is deliberately the same value as
+   * --color-accent-green. The lighter #2ea043 is the obvious hover, and
+   * white on it measures 3.37:1 — still a 1.4.3 failure. So hover keeps the
+   * fill and shows the accent border instead, which changes the button's
+   * appearance without moving the text off a passing fill. */
+  --color-accent-green-hover: #238636;
+
+  /* ---- Focus ----------------------------------------------------------
+   * 1.4.11 needs 3:1 for a focus indicator. --color-accent on
+   * --color-surface is 6.85:1 and on --color-accent-green is 2.36:1, so the
+   * ring is drawn on the outside of the control, over the page, where it
+   * always has the contrast. Never remove it; :focus-visible keeps it off
+   * pointer clicks without hiding it from keyboards.
+   */
+  --color-focus: #58a6ff;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* ---- Type ----------------------------------------------------------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.75rem;
+
+  --weight-normal: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  /* ---- Space ----------------------------------------------------------
+   * A 4px base. The 320px breakpoint is where the old fixed 2rem page
+   * padding started squeezing the stats grid below one column, so the
+   * page gutter is a token the layout can override per breakpoint.
+   */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --page-gutter: var(--space-6);
+
+  /* ---- Radius --------------------------------------------------------- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+
+  /* ---- Motion ---------------------------------------------------------
+   * 1.4.13 / the prefers-reduced-motion convention. Components transition
+   * against --duration-* only, and base.css zeroes --duration-* under the
+   * media query, so honouring the preference needs no per-component opt-out.
+   */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --easing: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Layout --------------------------------------------------------- */
+  --measure: 72ch; /* max line length for prose, ~10rem past this is unreadable */
+  --stack-gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --page-gutter: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}
