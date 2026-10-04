@@ -35,6 +35,58 @@ jobs:
         with:
           command: audit
 
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build
+        run: cargo build
+
+      # The gate asserts the *populated* state, so it needs something to
+      # render. `claim` is enough on its own: it writes the candidate row
+      # before any verification runs. This step asserts it worked rather
+      # than letting a silent failure turn into a confusing gate failure.
+      - name: Seed a database the dashboard has something to render
+        run: |
+          HIREBRIDGE_DB_PATH=ci.db ./target/debug/hirebridge claim \
+            "wrote rust geometry code" --candidate ci-candidate \
+            --repo "$PWD" --verify "true"
+          test -f ci.db
+          /usr/bin/env python3 -c "
+          import sqlite3, sys
+          n = sqlite3.connect('ci.db').execute('select count(*) from candidates').fetchone()[0]
+          print('candidates seeded:', n)
+          sys.exit(0 if n > 0 else 'no candidate rows were written')
+          "
+
+      - name: Install browser
+        run: npx --yes playwright@1.60.0 install --with-deps chromium
+
+      - name: Install dashboard gate dependencies
+        run: npm install --no-save playwright@1.60.0 axe-core@4.13.0
+
+      - name: Start the dashboard
+        run: |
+          HIREBRIDGE_DB_PATH=ci.db HIREBRIDGE_SERVER_ADDR=127.0.0.1:18473 \
+            ./target/debug/hirebridge serve &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:18473/health && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:18473/api/candidates | tee /dev/stderr | grep -q 'ci-candidate'
+
+      - name: Dashboard gate (behaviour + WCAG 2.1 AA)
+        run: node scripts/dashboard-gate.mjs http://127.0.0.1:18473
+
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')

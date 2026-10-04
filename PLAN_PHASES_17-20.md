@@ -160,22 +160,24 @@
 - Extract all colours, spacing, radii, type scale from current inline CSS into `tokens.css` as CSS custom properties.
 - Split `index.html` into semantic components: `StatCard`, `CandidateTable`, `ActionPanel`, `OutputPane`, `Header`.
 
-- [ ] **Step 1:** Inventory current styles → tokens file.
-- [ ] **Step 2:** Rewrite `index.html` as semantic composition of components (vanilla HTML + CSS modules or `<template>` + JS hydration — keep zero-build).
-- [ ] **Step 3:** Add `web/src/components/` with each component as a self-contained HTML+CSS+JS snippet loaded via `<script type="module">` or simple DOM injection.
-- [ ] **Step 4:** Visual regression: compare before/after at 320/768/1024/1440; token values match design system.
+- [x] **Step 1:** Inventory current styles → `web/src/tokens.css`. Every colour, space step, radius, and type size the dashboard renders is now a custom property. Two tokens were added and both are commented with the criterion that forced them: `--color-on-accent` (white — the inherited `--color-text` on the green button fill measures 3.00:1 and fails 1.4.3) and the deliberate choice *not* to lighten the button fill on hover (white on `#2ea043` is 3.37:1, also a failure, so hover keeps the fill and changes the border instead).
+- [x] **Step 2:** Rewrote `index.html` as a semantic shell: `<header>`/`<main>`/`<section>`/`<footer>`, `scope="col"` on every header, a `<caption>`, a skip link, and no inline `style` attributes anywhere.
+- [x] **Step 3:** `web/src/components/` holds `stat-card.js`, `candidate-table.js`, `action-panel.js`, `output-pane.js` as ES modules, with `lib/dom.js` (an escaping `html` tagged template) and `lib/api.js` (a fetch wrapper that turns a non-2xx into a typed `ApiError`). Still zero-build.
+- [x] **Step 4:** Rendered and inspected at 320/768/1024/1440. The stat grid collapses to one column at 320, the table scrolls inside its card, and no width produces horizontal page scroll.
 
 ### Task 20.2: Accessibility (WCAG 2.1 AA) + states
 
 **Files:**
 - Modify: component files, `web/index.html`
 
-- [ ] **Step 1:** All interactive elements keyboard-focusable; visible focus ring (`outline: 2px solid #58a6ff; outline-offset: 2px`).
-- [ ] **Step 2:** ARIA labels on icon-only buttons (`aria-label="Sync GitHub"`), table headers (`<th scope="col">`), live region for async output (`aria-live="polite"`).
-- [ ] **Step 3:** Empty states: "No candidates yet — submit a claim to get started" with primary action link.
-- [ ] **Step 4:** Loading skeletons for table rows during fetch; error toast with dismiss.
-- [ ] **Step 5:** Run `axe-core` in headless chrome (CI step) — zero violations.
-- [ ] **Step 6:** Commit "Phase 20".
+- [x] **Step 1:** `:focus-visible` ring, `2px solid #58a6ff` at `2px` offset. Drawn outside the control so it sits on the page rather than the control fill — the accent only reaches 2.36:1 on the green button, and 1.4.11 needs 3:1.
+- [x] **Step 2:** `<th scope="col">`, a `<caption>`, a named live region (`role="status" aria-live="polite"`) that exists in the markup before its content changes, a visible `<label>` on the candidate field, and pass/fail counts that carry a screen-reader word beside the colour so hue is never the only cue (1.4.1).
+- [x] **Step 3:** Empty state for stats and for the table, each naming itself, with the CLI command that fills it.
+- [x] **Step 4:** Skeleton rows and skeleton cards while a fetch is in flight, `aria-hidden` so the live region is not double-spoken; error state that shows the server's message and offers a retry. Loading, empty, and error are now three distinguishable outcomes — previously a dead server and an empty database looked identical, and a failed lookup left the word "Loading..." on screen forever.
+- [x] **Step 5:** `scripts/dashboard-gate.mjs` runs in real Chromium: 47 checks covering behaviour *and* `axe-core` WCAG 2.1 A/AA, across the four viewports and all four data states. Wired into CI as the `dashboard` job. **Zero violations.** It is a behavioural gate, not only an a11y scan, because axe reported zero violations on a build where four consecutive `if (!pane) return;` guards made the output pane a silent no-op and it never once appeared. The gate has a negative control: reintroducing that exact bug turns it red.
+- [x] **Step 6:** Committed.
+
+**Also changed, because the old dashboard contradicted the API:** "Sync GitHub" was a live button whose only possible result was a refusal — `POST /api/github/sync` answers 501 and makes no GitHub call. It is now rendered *disabled*, with a visible explanation and the CLI alternative. Hiding it would have been a smaller diff; showing it disabled says what is true. That is the defect-3 fix applied one layer up.
 
 ---
 

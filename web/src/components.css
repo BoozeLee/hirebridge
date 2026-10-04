@@ -1,0 +1,314 @@
+/* Component layer. One rule per component, grouped by the component's name.
+ * No colours here — every value is a token, so a palette change is a
+ * single-file edit.
+ */
+
+/* ---- Card -------------------------------------------------------------
+ * The primitive three of the four components are built from.
+ */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+}
+
+.card > h2 {
+  margin-bottom: var(--space-3);
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.card-header h2 {
+  margin-bottom: 0;
+}
+
+.card-hint {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- StatCard ---------------------------------------------------------
+ * auto-fit with a minmax floor is what collapses the row to one column on
+ * a 320px screen without a media query, and back to four on a wide one.
+ */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  text-align: left;
+}
+
+.stat-card .value {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card .label {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.stat-card .sub {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+/* ---- CandidateTable --------------------------------------------------- */
+.table-scroll {
+  /* At 320px five columns cannot fit; the table scrolls inside its card
+   * instead of forcing the whole page sideways. */
+  overflow-x: auto;
+}
+
+.candidate-id {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  /* A candidate id is an opaque token; allow it to break rather than widen
+   * the table past its container. */
+  overflow-wrap: anywhere;
+}
+
+.pass-count {
+  color: var(--color-pass);
+}
+
+.fail-count {
+  color: var(--color-fail);
+}
+
+/* ---- ActionPanel ------------------------------------------------------ */
+.action-panel .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.action-panel label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.action-panel .field-hint {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The unavailable action. It is rendered, not hidden, because the API
+ * answers 501 and a reader who was told this exists in a release note
+ * deserves to find it and be told it is not wired up. See unavailable-note.
+ */
+button[disabled][data-reason] {
+  opacity: 1;
+  border-style: dashed;
+  border-color: var(--color-pending);
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.unavailable-note {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-pending);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  max-width: var(--measure);
+}
+
+.unavailable-note .glyph {
+  color: var(--color-pending);
+  flex-shrink: 0;
+}
+
+.unavailable-note p + p {
+  margin-top: var(--space-2);
+}
+
+/* ---- OutputPane ------------------------------------------------------- */
+.output-pane {
+  margin-top: var(--space-4);
+}
+
+.output-pane[hidden] {
+  display: none;
+}
+
+.output-pane__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.output-pane__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.output-pane__title--loading {
+  color: var(--color-accent);
+}
+
+.output-pane__title--result {
+  color: var(--color-accent);
+}
+
+.output-pane__title--error {
+  color: var(--color-fail);
+}
+
+.output-pane__body {
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  /* Long JSON lines wrap inside the pane instead of stretching the page. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.output-pane__body--error {
+  border-color: var(--color-fail);
+  color: var(--color-fail);
+}
+
+/* ---- States: empty / loading / error ----------------------------------
+ * The three states a fetch can be in, and the reason they are separate
+ * components rather than three branches of one template is that a screen
+ * reader has to be able to hear the change. The live region in the markup
+ * announces these; see app.js.
+ */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  max-width: var(--measure);
+}
+
+.state .state-title {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.state-error {
+  border-style: solid;
+  border-color: var(--color-fail);
+  color: var(--color-text);
+}
+
+.state-error .state-title {
+  color: var(--color-fail);
+}
+
+.state-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* Skeletons. aria-hidden because the live region already says "Loading";
+ * announcing six placeholder rows as content would double-speak it. */
+.skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.skeleton-bar {
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--color-raised) 0%,
+    var(--color-border) 50%,
+    var(--color-raised) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s var(--easing) infinite;
+}
+
+.skeleton-bar.w-40 {
+  width: 40%;
+}
+
+.skeleton-bar.w-60 {
+  width: 60%;
+}
+
+@keyframes skeleton-sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-card {
+  height: 5.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  animation: skeleton-pulse 1.4s var(--easing) infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Honours --duration-base, which tokens.css zeroes under reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-bar,
+  .skeleton-card {
+    animation: none;
+  }
+}
