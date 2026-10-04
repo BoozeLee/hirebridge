@@ -118,6 +118,24 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: [self-hosted, Linux, X64]
+    # Creating a release needs `contents: write`. This job was the only one
+    # with no `permissions:` block, so it inherited the repository default --
+    # which is `read` -- and the upload failed with:
+    #
+    #   Creating new GitHub release for tag v0.1.0...
+    #   GitHub release failed with status: 403
+    #   retrying... (0 retries remaining)
+    #   Too many retries. Aborting...
+    #
+    # "Too many retries" reads as a flaky network and invites a re-run, but it
+    # is the action's wrapper around a 403: the same request fails identically
+    # every time. The `docker` and `staging` jobs already declare their scopes
+    # explicitly; this one now matches them.
+    #
+    # Scoped to what the job does: it publishes a release and its asset. It
+    # does not need `packages`, and it is not given `id-token`.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
