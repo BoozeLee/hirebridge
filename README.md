@@ -6,9 +6,15 @@ clones the repository, runs those commands, stores the exit codes and output, an
 records a `Pass`/`Fail`. A tamper suite then breaks the same files on purpose and
 tells you which breaks the gate caught.
 
-Most of the rest of this repository is scaffolding. [What is a
-scaffold](#what-is-a-scaffold-not-a-tool) says exactly which parts do not yet
-observe anything. Read it before trusting a number this tool prints.
+An earlier version shipped six `AI` assessment layers — `team`, `mission`,
+`assess`, `assess-candidate`, `learning-plan`, `mentor-match`. None of them
+contained a model, a prompt or any network call; they computed real arithmetic
+over hardcoded constants and printed a score. They are removed, because a command
+that cannot fail should not be able to report a result.
+
+Every figure this tool prints comes from evidence it actually ran. [Figures that
+are easy to misread](#figures-that-are-easy-to-misread) names the two that are
+easy to over-read.
 
 ## Quick start
 
@@ -99,7 +105,12 @@ rather than reporting a meaningless rate.
 | `compare <a> <b>` | Claim counts for two candidates. |
 | `git-hub-sync --candidate <id> --repo <owner/name> --email <email>` | Fetches commit and pull-request history from the GitHub API and checks it against the candidate's first **verified** claim. Reports an honest zero-activity result when the candidate has no matching history. |
 | `serve [--addr <addr>]` | Starts the HTTP server. |
-| `team`, `mission`, `assess`, `assess-candidate`, `learning-plan`, `mentor-match` | [Scaffolds](#what-is-a-scaffold-not-a-tool). |
+
+That is the whole command surface. An earlier version also shipped `team`,
+`mission`, `assess`, `assess-candidate`, `learning-plan` and `mentor-match`; they
+computed real arithmetic over hardcoded constants and were removed rather than
+documented, because no command that cannot fail should be able to report a score.
+See [the history](https://github.com/BoozeLee/hirebridge/commits/main).
 
 Flags accepted and ignored: `verify --clean-clone`, `claims --status`,
 `report --format`. They parse but do not change behaviour.
@@ -136,7 +147,7 @@ to a network you do not control.
   path, so `/api/candidate/<anything>` is one series and the label set cannot
   grow with traffic.
 - `verification_duration_seconds{layer,outcome}` where `layer` is
-  `gate|harness|mission|tamper` and `outcome` is `pass|fail|timeout|error`.
+  `gate|harness|tamper` and `outcome` is `pass|fail|timeout|error`.
 
 ## Configuration
 
@@ -161,27 +172,12 @@ docker compose up          # serves on http://127.0.0.1:8123
 Auth is off unless you set `HIREBRIDGE_API_KEY` in the environment before
 `compose up`.
 
-## What is a scaffold, not a tool
+## Figures that are easy to misread
 
-These subcommands compute real arithmetic over numbers the caller supplies. They
-do not measure, observe or fetch anything, so their output describes your input
-rather than the candidate.
+These read the claims table, so they are only as trustworthy as what is in it,
+and two of their numbers are easy to over-read.
 
-- **`team`** — every member is created with the same hardcoded skills
-  (`Rust`, `TypeScript`), the same collaboration score (7) and leadership score
-  (5), and the challenge's required skills are hardcoded to `Rust`. The
-  compatibility score is therefore a function of constants. `--candidates` only
-  supplies the ids.
-- **`assess-candidate`**, **`learning-plan`**, **`mentor-match`** — the
-  candidate's competency profile is a hardcoded literal (`Rust` advanced,
-  `TypeScript` intermediate, 4 years, one certification). Your `--skills` list is
-  matched against that fiction, so gaps are computed against a profile that has
-  nothing to do with the candidate you named.
-- **`mission`** — checks whether the `--output` string you passed contains
-  criteria from the mission definition. It grades the text you supplied.
-- **`analytics`, `/api/stats` and the dashboard** — these read the claims table,
-  so they are only as trustworthy as what is in it, and two of their figures are
-  easy to misread:
+- **`analytics`, `/api/stats` and the dashboard**:
   - `overall_pass_rate` is `total_passes / total_claims`, where `total_claims` is
     every claim ever submitted. A `Pending` claim — never verified — sits in the
     denominator as though it had failed. A candidate with 2 verified and 3

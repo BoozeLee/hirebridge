@@ -37,7 +37,6 @@ pub fn prometheus_builder() -> Result<PrometheusBuilder, BuildError> {
 pub enum Layer {
     Gate,
     Harness,
-    Mission,
     Tamper,
 }
 
@@ -46,7 +45,6 @@ impl Layer {
         match self {
             Layer::Gate => "gate",
             Layer::Harness => "harness",
-            Layer::Mission => "mission",
             Layer::Tamper => "tamper",
         }
     }

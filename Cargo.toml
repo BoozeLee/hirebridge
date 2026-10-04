@@ -31,7 +31,3 @@ criterion = "0.5"
 [[bench]]
 name = "claim_benchmark"
 harness = false
-
-[[bench]]
-name = "mission_benchmark"
-harness = false
