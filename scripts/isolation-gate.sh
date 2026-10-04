@@ -30,7 +30,7 @@ HOST_HOME_Q="'${HOST_HOME//\'/\'\\\'\'}'"
 
 WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/hirebridge-iso-gate.XXXXXX")"
 chmod 755 "$WORKDIR"
-trap 'rm -rf "$WORKDIR"' EXIT
+trap 'rm -rf "$WORKDIR"; [ -n "${NET_PID:-}" ] && kill "$NET_PID" 2>/dev/null' EXIT
 
 pass=0
 fail=0
@@ -74,6 +74,45 @@ check() {
 
 printf 'isolation gate: runtime=%s image=%s uid=%s\n\n' "$RUNTIME" "$IMAGE" "$UID_NUM"
 
+### The host listener the network cases probe.
+#
+# Binds an ephemeral port on 127.0.0.1 and answers any GET, so the gate does
+# not depend on Ollama, or anything else, being installed and running. The
+# port is read back from the child rather than hardcoded, so a stale port from
+# a previous run cannot make a refusal look like a pass.
+cat >"$WORKDIR/net_probe.py" <<'PY'
+import http.server
+import socketserver
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 - name fixed by BaseHTTPRequestHandler
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"host-listening")
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+with Server(("127.0.0.1", 0), Handler) as httpd:
+    print(httpd.server_address[1], flush=True)
+    httpd.serve_forever()
+PY
+
+NET_PORT=""
+python3 "$WORKDIR/net_probe.py" >"$WORKDIR/net-port" 2>/dev/null &
+NET_PID=$!
+for _ in $(seq 1 50); do
+  [ -s "$WORKDIR/net-port" ] && break
+  sleep 0.1
+done
+NET_PORT="$(tr -d '[:space:]' <"$WORKDIR/net-port" 2>/dev/null)"
+
 if ! "$RUNTIME" --version >/dev/null 2>&1; then
   printf 'FAIL  runtime %s is not runnable\n' "$RUNTIME"
   exit 1
@@ -94,9 +133,21 @@ check "refused: write to /etc" "REFUSED_ETC" \
 check "refused: write to /" "REFUSED_ROOT" \
   "$(iso 'echo x 2>/dev/null > /x && echo LEAKED || echo REFUSED_ROOT')"
 
-### 3. No network, including the host's model server.
-check "refused: host loopback (the Ollama port)" "REFUSED_NET" \
-  "$(iso 'wget -q -T3 -O- http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && echo LEAKED || echo REFUSED_NET')"
+### 3. No network, including the host's own listeners.
+#
+# These two cases used to probe the Ollama port, which made the whole gate
+# depend on Ollama happening to be running. That is not a cosmetic problem:
+# with nothing listening, the *refusal* case had nothing to refuse and still
+# printed PASS, so it proved nothing. A refusal that never had a chance to be
+# given is a case that cannot fail, which is the exact failure mode this
+# script's header warns about. The negative control at the end did catch it —
+# but only by accident, when Ollama was up on one run and down on the next.
+#
+# So the gate starts its own listener on an ephemeral port and probes that. The
+# precondition case below asserts the listener is genuinely reachable from the
+# host first, which is what makes both refusals mean something.
+check "refused: a host listener that is definitely up" "REFUSED_NET" \
+  "$(iso "wget -q -T3 -O- http://127.0.0.1:${NET_PORT}/ >/dev/null 2>&1 && echo LEAKED || echo REFUSED_NET")"
 check "refused: DNS and the outside world" "REFUSED_NET" \
   "$(iso 'wget -q -T3 -O- http://example.com >/dev/null 2>&1 && echo LEAKED || echo REFUSED_NET')"
 
@@ -142,10 +193,17 @@ check "NEGATIVE CONTROL: a writable rootfs does not help uid 1000" "REFUSED_ETC"
   "$(iso_writable_rootfs 'echo x 2>/dev/null > /etc/negctl && echo LEAKED || echo REFUSED_ETC')"
 
 ### 10. The network refusal must fail when the network is granted.
+###
+###     The listener is this script's own, not Ollama's, so this control proves
+###     what it claims on any machine. It is the case that caught the old
+###     dependency on Ollama being up: without a listener on the host, the
+###     refusal cases pass whether or not the boundary works.
+check "precondition: the host listener answers on the host itself" "HOST_UP" \
+  "$(wget -q -T3 -O- "http://127.0.0.1:${NET_PORT}/" 2>/dev/null | grep -q host-listening && echo HOST_UP || echo HOST_DOWN)"
 check "NEGATIVE CONTROL: a granted network does reach the host" "LEAKED_NET" \
   "$("$RUNTIME" run --rm --network=host --userns=keep-id \
       --user="${UID_NUM}:${GID_NUM}" -w /work -v "${WORKDIR}:/work:rw" \
-      "$IMAGE" sh -c 'wget -q -T5 -O- http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && echo LEAKED_NET || echo REFUSED_NET' 2>&1)"
+      "$IMAGE" sh -c "wget -q -T5 -O- http://127.0.0.1:${NET_PORT}/ >/dev/null 2>&1 && echo LEAKED_NET || echo REFUSED_NET" 2>&1)"
 
 printf '\n%s pass, %s fail\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
