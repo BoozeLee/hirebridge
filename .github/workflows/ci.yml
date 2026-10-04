@@ -241,7 +241,20 @@ jobs:
           # github.ref_name directly would look for a tag that was never
           # pushed and fail on a perfectly good build.
           TAG="${GITHUB_REF_NAME#v}"
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY}:${TAG}"
+
+          # GITHUB_REPOSITORY preserves the owner's original casing
+          # (BoozeLee/hirebridge), but an OCI repository name must be
+          # lowercase, and the image the job above pushed is registered under
+          # the lowercased path. Building the reference from the mixed-case
+          # value makes `docker pull` reject it outright:
+          #
+          #   Verifying ghcr.io/BoozeLee/hirebridge:0.1.0
+          #   invalid reference format: repository name (BoozeLee/hirebridge)
+          #   must be lowercase
+          #
+          # which fails before the pull is even attempted and reads as a
+          # missing image. Lowercase the path, exactly as the registry does.
+          IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):${TAG}"
           echo "Verifying ${IMAGE}"
 
           # If this fails, the image is not actually in the registry, and that
