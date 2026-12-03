@@ -1,0 +1,115 @@
+---
+layout: default
+title: For investors
+description: Showdown is pre-seed, solo and honest about it. What exists, what $500 does, and what ships in the next 14 days.
+body_class: pitch-page
+---
+<header class="hero felt pitch-hero">
+  <div class="wrap">
+    <p class="kicker-felt">Pre-seed · solo founder · Belgium</p>
+    <h1>Every builder says they shipped. Showdown checks.</h1>
+    <p class="lede">AI made job applications free to write and impossible to trust. Showdown lets builders attach proof that can be re-run, and lets AI teams hire on that proof instead of CVs.</p>
+    <div class="ctas">
+      <a class="btn chip" href="{{ '/card/' | relative_url }}">Try it: make a card in 2 minutes</a>
+      <a class="btn ghost" href="{{ site.repo }}">Read the code</a>
+    </div>
+    <div class="hook">
+      <p><b>Case in point:</b> a public call for builders, like a "$500 for your startup" post, gets hundreds of replies that all say "here's my product". Nobody can tell which ones actually run. That sorting problem is the whole AI hiring market in miniature.</p>
+    </div>
+  </div>
+</header>
+
+<section class="band paper">
+  <div class="wrap pitch-grid">
+    <h2>The problem, in three numbers</h2>
+    <div class="stats light">
+      <div class="stat"><span class="num">300+</span><p>applications per hire on average, three times 2021.</p><a href="https://www.ashbyhq.com/talent-trends-report/reports/emea-recruiter-productivity" target="_blank" rel="noopener">Ashby, 2026</a></div>
+      <div class="stat"><span class="num">65%</span><p>of hiring managers have caught applicants using AI dishonestly.</p><a href="https://www.greenhouse.com/newsroom/an-ai-trust-crisis-70-of-hiring-managers-trust-ai-to-make-faster-and-better-hiring-decisions-only-8-of-job-seekers-call-it-fair" target="_blank" rel="noopener">Greenhouse, 2025</a></div>
+      <div class="stat"><span class="num">32%</span><p>of candidates admit claiming AI skills they don't have.</p><a href="https://www.greenhouse.com/blog/greenhouse-2025-workforce-hiring-report" target="_blank" rel="noopener">Greenhouse, 2025</a></div>
+    </div>
+    <p class="pitch-note">Why now: both sides use AI, so text has stopped meaning anything. Code that runs, and an eval that reproduces, still does.</p>
+  </div>
+</section>
+
+<section class="band felt">
+  <div class="wrap pitch-grid">
+    <h2>What exists today, and what doesn't</h2>
+    <div class="ledger-2">
+      <div>
+        <h3>Built and running</h3>
+        <ul class="ticks">
+          <li><b>The engine</b>: a Rust CLI and API that clones a repo, re-runs a candidate's proof commands and stores the result. A tamper suite then breaks files on purpose to measure how much of the repo the proof really covers. Open source, with automated tests.</li>
+          <li><b>Proof cards</b>: builders turn real work into a shareable card with an evidence level per claim. No account; the card lives in its link.</li>
+          <li><b>Role tool</b>: a team pastes a job post and gets three proof requirements, a two-hour work sample and a walkthrough scorecard. Candidates check their card against it.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Not yet</h3>
+        <ul class="crosses">
+          <li><b>Hosted verification.</b> Today anyone can re-run a claim with the engine; Showdown doesn't yet run it for them. Next up, via GitHub Actions.</li>
+          <li><b>Users.</b> Zero cards from strangers, zero hiring teams. The next 14 days are about changing that.</li>
+          <li><b>Revenue.</b> None, and no pricing tested.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band paper">
+  <div class="wrap pitch-grid">
+    <h2>Why this founder</h2>
+    <div class="founder">
+      <p><b>Harry, solo builder in Riemst, Belgium.</b> Built the verification engine in three days of public commits (2–4 October 2026, 40 commits on GitHub).</p>
+      <p>Then audited it and deleted what was fake: the commit log includes "Remove the six assessment layers that graded hardcoded constants" and "Stop the tamper suite reporting defeats for tampers that never happened". In a market full of AI products that score people with made-up numbers, that's the point of the company.</p>
+      <p>Also shipped <a href="https://boozelee.github.io/gatehouse/">Gatehouse</a>, a guided Claude Code setup site.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band felt">
+  <div class="wrap pitch-grid">
+    <h2>What $500 does</h2>
+    <div class="spend">
+      <div class="row-item"><span class="amt">$450</span><p><b>Three paid two-hour work samples</b> ($150 each) for the first three pilot teams. The money goes to builders, and it tests the core bet: will teams hire from proof instead of CVs?</p></div>
+      <div class="row-item"><span class="amt">$50</span><p><b>A domain and a year of EU hosting</b> for the verification service once GitHub Actions stops being enough.</p></div>
+      <p class="pitch-note on-felt">Verification itself runs on GitHub's free runners, so the grant pays for evidence of demand, not servers.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band paper">
+  <div class="wrap pitch-grid">
+    <h2>The next 14 days, in public</h2>
+    <ol class="milestones">
+      <li><span class="when">6 Dec</span><p><b>Real verification.</b> A GitHub Action re-runs a builder's proof and puts a "Verified, run #, date" link on their card.</p></li>
+      <li><span class="when">10 Dec</span><p><b>The Table.</b> An opt-in public board of cards, so teams can browse instead of waiting for links.</p></li>
+      <li><span class="when">14 Dec</span><p><b>10 real builders</b> with cards, at least 3 of them verified.</p></li>
+      <li><span class="when">17 Dec</span><p><b>3 pilot roles</b> with Belgian AI startups, each sent five hand-picked cards.</p></li>
+      <li><span class="when">Weekly</span><p><b>Public updates</b> with the real numbers: cards made, verified, replies from teams. Including the bad weeks.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band felt">
+  <div class="wrap pitch-grid">
+    <h2>How it makes money <small class="on-felt-small">(hypothesis, untested)</small></h2>
+    <p class="pitch-text">Free for builders, always. Hiring teams pay when it saves them time: a fee per verified shortlist or per paid work sample run through Showdown. The comparison point: Wellfound's done-for-you hiring costs $500 per role per month plus a 10% placement fee, and agencies take 20–30% of salary. A seed-stage AI team can't afford either; a few hundred euros for three verified, interview-ready builders it might.</p>
+    <p class="pitch-note on-felt">Source for competitor pricing: <a href="https://wellfound.com/recruit/pricing" target="_blank" rel="noopener">Wellfound pricing</a>. Pricing for Showdown will be tested with the pilot teams, not guessed.</p>
+  </div>
+</section>
+
+<section class="band paper" id="contact">
+  <div class="wrap contact">
+    <div>
+      <h2>The ask</h2>
+      <p class="pitch-text">$500 now, to buy the first evidence. If the 14-day numbers are good, a conversation about Founder University or LAUNCH after that. Weekly updates either way.</p>
+    </div>
+    <div class="mailbox light">
+      <span class="addr" id="addr">{{ site.email }}</span>
+      <div class="row">
+        <a class="btn chip" href="mailto:{{ site.email }}?subject=Showdown">Email Harry</a>
+        <a class="btn line" href="{{ '/card/' | relative_url }}">Try the product</a>
+      </div>
+    </div>
+  </div>
+</section>

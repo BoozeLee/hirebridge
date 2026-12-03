@@ -225,3 +225,44 @@ input.mono{font-size:14px}
 .cov .next{font-size:15px;display:grid;gap:6px}
 .cov .learn a{color:var(--felt);font-weight:600}
 @media(max-width:480px){.anchors{grid-template-columns:minmax(0,1fr)}}
+
+/* pitch page */
+.pitch-hero .wrap{max-width:980px}
+.kicker-felt{font-size:15px;font-weight:600;color:var(--gold);margin-bottom:14px}
+.pitch-hero h1{font-size:clamp(44px,6vw,80px)}
+.hook{margin-top:36px;border-left:4px solid var(--chip);background:#ffffff12;border-radius:0 12px 12px 0;padding:16px 20px;max-width:44em}
+.hook p{color:var(--on-felt)}
+.pitch-grid{max-width:980px;display:grid;gap:24px}
+.stats.light{background:var(--rule)}
+.stats.light .stat{background:#fff}
+.stats.light .num{color:var(--ink)}
+.stats.light .stat p,.stats.light .stat a{color:var(--soft)}
+.pitch-note{color:var(--soft);font-size:16px}
+.pitch-note.on-felt,.on-felt-small{color:var(--on-felt-soft)}
+.on-felt-small{font-size:.45em;font-family:Inter,sans-serif;font-weight:500}
+.pitch-text{font-size:18px;max-width:42em}
+.felt .pitch-text{color:var(--on-felt)}
+.ledger-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--felt-line);border-radius:16px;overflow:hidden}
+.ledger-2>div{background:var(--felt-deep);padding:24px}
+.ledger-2 h3{margin-bottom:14px}
+.ticks,.crosses{list-style:none;margin:0;padding:0;display:grid;gap:14px;color:var(--on-felt-soft)}
+.ticks li,.crosses li{padding-left:28px;position:relative}
+.ticks li::before{content:"✓";position:absolute;left:0;color:#3fb950;font-weight:700}
+.crosses li::before{content:"✕";position:absolute;left:0;color:#f28b95;font-weight:700}
+.ticks b,.crosses b{color:#fff}
+@media(max-width:760px){.ledger-2{grid-template-columns:minmax(0,1fr)}}
+.founder{display:grid;gap:14px;font-size:18px;max-width:42em}
+.founder a{color:var(--felt);font-weight:600}
+.spend{display:grid;gap:14px;max-width:46em}
+.row-item{display:grid;grid-template-columns:110px minmax(0,1fr);gap:18px;align-items:start;background:var(--felt-deep);border-radius:14px;padding:18px 20px}
+.amt{font:800 44px/1 "Big Shoulders Display",sans-serif;color:var(--gold)}
+.row-item p{color:var(--on-felt)}
+@media(max-width:480px){.row-item{grid-template-columns:minmax(0,1fr);gap:6px}}
+.milestones{list-style:none;margin:0;padding:0;border-top:3px solid var(--ink)}
+.milestones li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
+.when{font:800 26px/1.1 "Big Shoulders Display",sans-serif;color:var(--chip)}
+.milestones p{color:var(--soft)}
+.milestones b{color:var(--ink)}
+.mailbox.light{border:1px solid var(--rule)}
+#contact .pitch-text{margin-top:14px}
+.paper .contact h2{color:var(--ink)}
