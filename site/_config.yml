@@ -13,3 +13,8 @@ lang: en
 markdown: kramdown
 exclude:
   - README.md
+
+# Hero art. Leave empty to show the built-in felt stage; set to a path such as
+# /assets/img/hero.jpg once the Leonardo art is in site/assets/img/.
+# See design/hero-art.md for the prompt.
+hero_image:

@@ -1,22 +1,23 @@
 # Simulated hands for the interactive table on the home page.
+# Plain language on purpose: this section is for hiring managers, not compilers.
 - seat: Candidate A
   claim: Built a RAG pipeline with evals
-  cmd: pytest tests/test_retrieval.py
+  proof: Runs the retrieval test suite
   result: pass
-  out: "14 passed in 3.2s (exit 0)"
+  out: 14 of 14 checks passed
   tamper: caught
-  tamper_out: "deleted retriever.py → pytest fails. Proof noticed."
+  tamper_out: We deleted the retriever. The tests failed, so the proof is really looking.
 - seat: Candidate B
   claim: Fine-tuned a model with LoRA
-  cmd: test -f adapter/adapter_config.json
+  proof: Checks the trained adapter is in the repo
   result: fail
-  out: "no adapter in the repo (exit 1)"
+  out: No adapter anywhere in the repo
   tamper: none
-  tamper_out: "Nothing to tamper with: the claim never verified."
+  tamper_out: Nothing to tamper with. The claim never held up.
 - seat: Candidate C
   claim: Wrote an MCP server with six tools
-  cmd: grep -c 'server.tool(' src/index.ts
+  proof: Counts the tools in the server code
   result: pass
-  out: "6 (exit 0)"
+  out: Six tools found
   tamper: missed
-  tamper_out: "emptied README.md → still passes. Proof only reads one file: ask for npm test too."
+  tamper_out: We broke the docs and it still passed. The proof reads one file, so ask them to add the test suite.

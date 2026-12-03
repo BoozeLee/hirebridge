@@ -8,7 +8,8 @@
 <meta property="og:title" content="{{ site.title }}: {{ site.tagline }}">
 <meta property="og:description" content="{{ site.description | strip }}">
 <meta property="og:url" content="{{ page.url | absolute_url }}">
-<meta name="twitter:card" content="summary">
+{% if site.hero_image %}<meta property="og:image" content="{{ site.hero_image | absolute_url }}">
+<meta name="twitter:card" content="summary_large_image">{% else %}<meta name="twitter:card" content="summary">{% endif %}
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Crect x='1' y='1' width='22' height='30' rx='3' fill='%23fff' stroke='%23111' stroke-width='1.5'/%3E%3Cpath d='M6 17l4 4 8-9' fill='none' stroke='%231a7f4b' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

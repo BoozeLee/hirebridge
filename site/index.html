@@ -5,97 +5,90 @@ layout: default
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <h1>Every CV is a bluff until it runs.</h1>
-      <p class="lede">{{ site.title }} connects AI companies and recruiters with candidates who put their cards on the table. Each claim comes with the commands that prove it, and {{ site.title }} re-runs them before anyone books an interview.</p>
+      <p class="lede">{{ site.title }} connects AI companies and recruiters with candidates whose work has been <em>re-run</em>, not just read. Each claim comes with its own proof, and we run it before anyone books an interview.</p>
       <div class="ctas">
-        <a class="btn chip" href="#contact">Become a pilot team</a>
-        <a class="btn ghost" href="{{ site.repo }}">Read the code</a>
+        <a class="btn chip" href="#contact">I'm hiring</a>
+        <a class="btn ghost" href="#contact">I'm looking for work</a>
       </div>
-      <p class="note">Open source, written in Rust, 58 tests green. The verifier runs today; the hiring table around it is being built now.</p>
+      <p class="note">Open source · free for candidates · three pilot seats open</p>
     </div>
-    <figure class="term" aria-label="Terminal session: a claim about this repo is submitted, verified with Pass, then the tamper suite reports that the proof only covers two files">
-      <div class="bar"><i></i><i></i><i></i><span>showdown · real output, our own repo</span></div>
-<pre><span class="p">$</span> showdown claim "I wrote the tamper suite" \
-    --candidate carol --repo github.com/BoozeLee/showdown \
-    --verify "grep -c 'pub fn run_tamper_suite' src/tamper.rs" --expect "1" \
-    --verify "test -f src/metrics.rs"
-<span class="dim">Claim submitted: claim-1796295632403-0</span>
 
-<span class="p">$</span> showdown verify claim-1796295632403-0
-Verification result: <span class="ok">Pass</span>
-<span class="dim">  grep -c 'pub fn run_tamper_suite' src/tamper.rs: 1 (exit 0)</span>
-
-<span class="p">$</span> showdown tamper claim-1796295632403-0
-Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
-<span class="warn">  the claim's verification commands do not read every
-  tracked file, so tampering with the rest would go unnoticed</span></pre>
-      <figcaption>Yes, that's us. Our proof passed and was still too thin, and Showdown said so. It calls everyone's bluff, the house included.</figcaption>
-    </figure>
+    <div class="stage{% if site.hero_image %} has-art{% endif %}">
+      {% if site.hero_image %}<img class="art" src="{{ site.hero_image | relative_url }}" alt="" width="1824" height="1024" fetchpriority="high">{% endif %}
+      <div class="fan" aria-hidden="true"><span></span><span></span></div>
+      <article class="claim-card" aria-label="Example verified claim">
+        <div class="corner" aria-hidden="true"><b>✓</b><small>S</small></div>
+        <p class="kicker">Claim</p>
+        <h2 class="claim-title">Built a RAG pipeline with evals</h2>
+        <dl class="facts">
+          <div><dt>Re-run</dt><dd>3 Dec, on a fresh copy of the repo</dd></div>
+          <div><dt>Checks</dt><dd>14 of 14 passed</dd></div>
+          <div><dt>Tamper test</dt><dd>We broke 5 files. The proof caught all 5.</dd></div>
+        </dl>
+        <p class="verdict big pass">✓ Pass</p>
+        <p class="sample">Sample candidate</p>
+      </article>
+    </div>
   </div>
 </header>
 
-<section class="band paper" id="table">
+<section class="band paper" id="how">
+  <div class="wrap">
+    <h2 class="section-title">A showdown takes three moves</h2>
+    <ol class="moves">
+      <li>
+        <span class="move">Claim.</span>
+        <p>A candidate says what they built and attaches a check that would fail if it weren't true. "I built the eval harness" comes with the tests that run it.</p>
+      </li>
+      <li>
+        <span class="move">Re-run.</span>
+        <p>{{ site.title }} copies their repo fresh, runs the check and keeps the result as evidence. Then it breaks files on purpose to see if the check notices.</p>
+      </li>
+      <li>
+        <span class="move">Shortlist.</span>
+        <p>Companies and recruiters see who passed, what was checked and how strong the proof is. No scores invented from keywords.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band felt" id="table">
   <div class="wrap">
     <div class="head">
       <h2>Deal a hand</h2>
-      <p>Three candidates, three claims, cards face down. Press Showdown to run their proofs, then let the tamper suite try to break the winners.</p>
+      <p>Three candidates, three claims, cards face down. Press Showdown to run their proofs, then try to break the winners.</p>
     </div>
-    <div class="table-wrap">
-      <div class="poker felt" id="poker">
-        <div class="seats" id="seats-row"></div>
-        <div class="controls">
-          <button class="btn chip" id="show" type="button">Showdown</button>
-          <button class="btn ghost" id="tamper" type="button" disabled>Tamper with the winners</button>
-          <button class="btn ghost" id="reset" type="button">Shuffle up</button>
-        </div>
-        <p class="status" id="status" aria-live="polite">Cards are face down. Nobody has proven anything yet, which is also how most interviews start.</p>
+    <div class="poker">
+      <div class="seats" id="seats-row"></div>
+      <div class="controls">
+        <button class="btn chip" id="show" type="button">Showdown</button>
+        <button class="btn ghost" id="tamper" type="button" disabled>Tamper with the winners</button>
+        <button class="btn ghost" id="reset" type="button">Shuffle up</button>
       </div>
+      <p class="status" id="status" aria-live="polite"></p>
     </div>
-    <p class="small">Simulated hands, for play. The terminal above is the real thing.</p>
+    <p class="small on-felt">Simulated hands, for play. The real output is in the engineers' section below.</p>
   </div>
   <script type="application/json" id="deal">{{ site.data.deal | jsonify }}</script>
 </section>
 
-<section class="band felt" id="seats">
+<section class="band paper" id="seats">
   <div class="wrap">
-    <div class="head">
-      <h2>Three seats at the table</h2>
-      <p>The house rule is simple: a claim only counts if a command could have failed and didn't.</p>
+    <h2 class="section-title">Who's at the table</h2>
+    <div class="ledger">
+      <table class="stack">
+        <thead><tr><th>Seat</th><th>Brings</th><th>Gets</th></tr></thead>
+        <tbody>
+          {% for s in site.data.seats %}
+          <tr>
+            <td data-l="Seat"><span class="suit{% if s.suit == '♦' %} red{% endif %}" aria-hidden="true">{{ s.suit }}</span> {{ s.seat }}</td>
+            <td data-l="Brings">{{ s.brings }}</td>
+            <td data-l="Gets">{{ s.gets }} <span class="tag {{ s.status }}">{{ s.tag }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-    <div class="seats3">
-      <article class="card">
-        <span class="suit">♠</span>
-        <h3>AI companies</h3>
-        <p>Post a role as a proof task: a repo, the setup, the checks a solution must pass. Every submission is run the same way, so interviews start at judgement, not at "is this repo even real?"</p>
-      </article>
-      <article class="card">
-        <span class="suit red">♦</span>
-        <h3>Recruiters</h3>
-        <p>Send clients a shortlist where every line can be re-run. Harder to argue with than a PDF, and your finder's fee lands on candidates who already passed.</p>
-      </article>
-      <article class="card">
-        <span class="suit">♣</span>
-        <h3>Candidates</h3>
-        <p>Free. Prove it once, reuse it everywhere. Self-taught builders and career switchers get judged on the same evidence as people with famous logos on their CV.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section class="band paper">
-  <div class="wrap">
-    <div class="head">
-      <h2>What a hand looks like for AI roles</h2>
-      <p>Any command that can fail is a valid card. Here are three.</p>
-    </div>
-    <div class="hands">
-      {% for h in site.data.hands %}
-      <div class="hand">
-        <strong>{{ h.claim }}</strong>
-        <pre><code>{{ h.cmd | xml_escape }}</code></pre>
-      </div>
-      {% endfor %}
-    </div>
-    <p class="small">Examples written for this page.</p>
   </div>
 </section>
 
@@ -118,16 +111,14 @@ Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
 
 <section class="band paper" id="today">
   <div class="wrap">
-    <div class="head">
-      <h2>What runs today, and what's still in the deck</h2>
-      <p>We'd be a strange company to bluff about our own roadmap.</p>
-    </div>
+    <h2 class="section-title">What runs today, and what's still in the deck</h2>
+    <p class="section-sub">We'd be a strange company to bluff about our own roadmap.</p>
     <div class="tbl">
-      <table>
+      <table class="stack">
         <thead><tr><th>Part</th><th>What it does</th><th>Status</th></tr></thead>
         <tbody>
           {% for r in site.data.roadmap %}
-          <tr><td>{{ r.part }}</td><td>{{ r.does }}</td><td><span class="tag {{ r.status }}">{% if r.status == 'live' %}Works today{% else %}Building next{% endif %}</span></td></tr>
+          <tr><td data-l="Part">{{ r.part }}</td><td data-l="What it does">{{ r.does }}</td><td data-l="Status"><span class="tag {{ r.status }}">{% if r.status == 'live' %}Works today{% else %}Building next{% endif %}</span></td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -135,18 +126,49 @@ Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
   </div>
 </section>
 
+<section class="band dark" id="engineers">
+  <div class="wrap eng">
+    <div class="eng-copy">
+      <h2>For engineers</h2>
+      <p>Under the felt is a Rust command-line tool and HTTP API. A claim is a list of shell commands with expected output; Showdown clones the repo, runs them (optionally in a locked-down container), stores exit codes and output, then mutates tracked files to measure how much of the repo the proof actually covers.</p>
+      <p>On the right is a real run against our own repo. The proof passed, and the tamper suite still flagged it as too thin. It calls everyone's bluff, the house included.</p>
+      {% assign h = site.data.hands | first %}
+      <p class="mini-label">A claim for an AI role looks like this</p>
+      <pre class="snippet"><code>{{ h.cmd | xml_escape }}</code></pre>
+      <a class="btn ghost" href="{{ site.repo }}">Read the code on GitHub</a>
+    </div>
+    <figure class="term" aria-label="Terminal session: a claim about this repo is submitted, verified with Pass, then the tamper suite reports the proof only covers two files">
+      <div class="bar"><i></i><i></i><i></i><span>showdown · real output, our own repo</span></div>
+<pre><span class="p">$</span> showdown claim "I wrote the tamper suite" \
+    --candidate carol --repo github.com/BoozeLee/showdown \
+    --verify "grep -c 'pub fn run_tamper_suite' src/tamper.rs" --expect "1" \
+    --verify "test -f src/metrics.rs"
+<span class="dim">Claim submitted: claim-1796295632403-0</span>
+
+<span class="p">$</span> showdown verify claim-1796295632403-0
+Verification result: <span class="ok">Pass</span>
+
+<span class="p">$</span> showdown tamper claim-1796295632403-0
+Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
+<span class="warn">  the claim's verification commands do not read every
+  tracked file, so tampering with the rest would go unnoticed</span></pre>
+    </figure>
+  </div>
+</section>
+
 <section class="band felt" id="contact">
   <div class="wrap contact">
     <div>
       <h2>Three seats open for pilot teams</h2>
-      <p class="lede">If you hire for AI or ML roles, or place people who do, run your next shortlist through {{ site.title }} with us. Candidates who want their work verified are welcome too.</p>
+      <p class="lede">Hiring for AI or ML roles, or placing people who are? Run your next shortlist through {{ site.title }} with us. Candidates who want their work verified are welcome at the same table.</p>
     </div>
-    <div class="card mailbox">
+    <div class="mailbox">
       <span class="addr" id="addr">{{ site.email }}</span>
       <div class="row">
-        <a class="btn chip" href="mailto:{{ site.email }}?subject=Showdown%20pilot">Email the dealer</a>
-        <button class="btn ghost dark" id="copy" type="button">Copy address</button>
+        <a class="btn chip" href="mailto:{{ site.email }}?subject=Showdown%20pilot%20(hiring)">Email: I'm hiring</a>
+        <a class="btn ghost dark" href="mailto:{{ site.email }}?subject=Showdown%20(candidate)">Email: I'm a candidate</a>
       </div>
+      <button class="link-btn" id="copy" type="button">Copy the address instead</button>
       <span class="msg" id="msg" aria-live="polite"></span>
     </div>
   </div>
