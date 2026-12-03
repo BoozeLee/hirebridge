@@ -1,4 +1,4 @@
-/* HireBridge dashboard design tokens.
+/* Showdown dashboard design tokens.
  *
  * Every value the dashboard renders comes from here. Nothing in a component
  * file may hardcode a colour, radius, or step: that is what makes "the

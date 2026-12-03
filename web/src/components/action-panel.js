@@ -20,7 +20,7 @@ function unavailableNote(message) {
       <div>
         <p>${message}</p>
         <p>
-          Verify a claim with <code>hirebridge verify &lt;claim-id&gt;</code> instead.
+          Verify a claim with <code>showdown verify &lt;claim-id&gt;</code> instead.
         </p>
       </div>
     </div>

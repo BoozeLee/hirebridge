@@ -1,7 +1,10 @@
-# HireBridge
+# Showdown
+
+*Every CV is a bluff until it runs.* Landing page: <https://boozelee.github.io/showdown/>
+(Jekyll source in [`site/`](site/)). Formerly HireBridge.
 
 A CLI and HTTP service for checking hiring claims against evidence that can be
-re-run: you submit a claim plus the shell commands that prove it, HireBridge
+re-run: you submit a claim plus the shell commands that prove it, Showdown
 clones the repository, runs those commands, stores the exit codes and output, and
 records a `Pass`/`Fail`. A tamper suite then breaks the same files on purpose and
 tells you which breaks the gate caught.
@@ -22,18 +25,18 @@ easy to over-read.
 cargo build --release
 
 # The --verify commands are the whole point: without them there is nothing to run.
-./target/release/hirebridge claim "I wrote the tamper suite" \
+./target/release/showdown claim "I wrote the tamper suite" \
     --candidate carol \
-    --repo https://github.com/you/hirebridge.git \
+    --repo https://github.com/you/showdown.git \
     --verify "grep -c 'pub fn run_tamper_suite' src/tamper.rs" --expect "1" \
     --verify "test -f src/metrics.rs"
 
-./target/release/hirebridge verify claim-1791035336567-0
+./target/release/showdown verify claim-1791035336567-0
 ```
 
 ```
 Claim submitted: claim-1791035336567-0
-  2 verification command(s) will run; verify it with: hirebridge verify claim-1791035336567-0
+  2 verification command(s) will run; verify it with: showdown verify claim-1791035336567-0
 ```
 
 Submitting a claim with no `--verify` is allowed, but there is nothing to
@@ -62,7 +65,7 @@ Result recorded for claim claim-1791035336567-0
 ### Tamper suite
 
 ```bash
-./target/release/hirebridge tamper claim-1791035336567-0
+./target/release/showdown tamper claim-1791035336567-0
 ```
 
 This clones the repo, requires the pristine clone to verify `Pass`, then deletes
@@ -110,15 +113,15 @@ That is the whole command surface. An earlier version also shipped `team`,
 `mission`, `assess`, `assess-candidate`, `learning-plan` and `mentor-match`; they
 computed real arithmetic over hardcoded constants and were removed rather than
 documented, because no command that cannot fail should be able to report a score.
-See [the history](https://github.com/BoozeLee/hirebridge/commits/main).
+See [the history](https://github.com/BoozeLee/showdown/commits/main).
 
 Flags accepted and ignored: `verify --clean-clone`, `claims --status`,
 `report --format`. They parse but do not change behaviour.
 
 ## HTTP API
 
-`serve` binds `HIREBRIDGE_SERVER_ADDR`, default `0.0.0.0:8080`. Set
-`HIREBRIDGE_API_KEY` to require it; when unset, **every endpoint is open**.
+`serve` binds `SHOWDOWN_SERVER_ADDR`, default `0.0.0.0:8080`. Set
+`SHOWDOWN_API_KEY` to require it; when unset, **every endpoint is open**.
 
 | Route | Method | Response |
 |---|---|---|
@@ -153,14 +156,14 @@ to a network you do not control.
 
 | Variable | Default |
 |---|---|
-| `HIREBRIDGE_DB_PATH` | `hirebridge.db` |
-| `HIREBRIDGE_SERVER_ADDR` | `0.0.0.0:8080` |
-| `HIREBRIDGE_LOG_LEVEL` | `info` |
-| `HIREBRIDGE_TEMP_DIR` | `/tmp/hirebridge` |
-| `HIREBRIDGE_API_KEY` | unset — auth disabled |
+| `SHOWDOWN_DB_PATH` | `showdown.db` |
+| `SHOWDOWN_SERVER_ADDR` | `0.0.0.0:8080` |
+| `SHOWDOWN_LOG_LEVEL` | `info` |
+| `SHOWDOWN_TEMP_DIR` | `/tmp/showdown` |
+| `SHOWDOWN_API_KEY` | unset — auth disabled |
 | `GITHUB_TOKEN` | unset — unauthenticated GitHub requests |
 
-`hirebridge.db` is a SQLite file created on first write. It is checked into this
+`showdown.db` is a SQLite file created on first write. It is checked into this
 repository, which it should not be.
 
 ## Docker
@@ -169,7 +172,7 @@ repository, which it should not be.
 docker compose up          # serves on http://127.0.0.1:8123
 ```
 
-Auth is off unless you set `HIREBRIDGE_API_KEY` in the environment before
+Auth is off unless you set `SHOWDOWN_API_KEY` in the environment before
 `compose up`.
 
 ## Figures that are easy to misread

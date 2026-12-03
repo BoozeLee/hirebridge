@@ -1,0 +1,15 @@
+title: Showdown
+tagline: Where AI talent shows its hand.
+description: >-
+  Showdown connects AI companies and recruiters with candidates who put their
+  cards on the table. Every claim comes with the commands that prove it, and
+  Showdown re-runs them before anyone books an interview.
+url: https://boozelee.github.io
+baseurl: /showdown
+repo: https://github.com/BoozeLee/showdown
+email: bakerstreetbandit@zohomail.eu
+lang: en
+
+markdown: kramdown
+exclude:
+  - README.md

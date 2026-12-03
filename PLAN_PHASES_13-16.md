@@ -1,8 +1,8 @@
-# HireBridge — Phases 13–16 Implementation Plan
+# Showdown — Phases 13–16 Implementation Plan
 
 > **For agentic workers:** Execute task-by-task in native mode (executing-plans). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn HireBridge from a verified-but-stubbed scaffold into a trustworthy verifier: real evidence execution with timeouts and persistence, an authenticated dashboard, published container images, and a zero-warning build.
+**Goal:** Turn Showdown from a verified-but-stubbed scaffold into a trustworthy verifier: real evidence execution with timeouts and persistence, an authenticated dashboard, published container images, and a zero-warning build.
 
 **Architecture:** Phase 13 fixes the verification core (Verifier/Harness/TamperDetector share one command runner with timeout + one clone helper that fails loudly; results persist to SQLite). Phase 14 adds an optional bearer API-key gate around all HTTP routes except `/health`. Phase 15 extends the existing release workflow to push to GHCR. Phase 16 removes the duplicate module tree in `main.rs` and the remaining dead code.
 
@@ -87,7 +87,7 @@
 ### Task 14.1: Extract route tree + auth filter
 
 **Files:**
-- Modify: `src/serve.rs`, `src/config.rs` (add `api_key: Option<String>` from `HIREBRIDGE_API_KEY`)
+- Modify: `src/serve.rs`, `src/config.rs` (add `api_key: Option<String>` from `SHOWDOWN_API_KEY`)
 
 **Interfaces:**
 - Produces: `pub fn routes(db_path: String, api_key: Option<String>) -> impl Filter<Extract = impl Reply> + Clone` — used by `start_server` and by tests via `warp::test::request()`.
@@ -117,7 +117,7 @@
 ### Task 16.1: Remove duplicate module tree
 
 **Files:**
-- Modify: `src/main.rs` — delete the 13 `mod x;` declarations (bin compiles its own unused copy of every module; source of most warnings); keep `use hirebridge::...` imports only.
+- Modify: `src/main.rs` — delete the 13 `mod x;` declarations (bin compiles its own unused copy of every module; source of most warnings); keep `use showdown::...` imports only.
 - Modify: `Cargo.toml` — move `assert_cmd`, `predicates` (and `tempfile` if only used in tests after 13) from `[dependencies]` to `[dev-dependencies]`.
 
 ### Task 16.2: Sweep remaining dead code

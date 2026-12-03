@@ -1,4 +1,4 @@
-# HireBridge API
+# Showdown API
 
 The web dashboard exposes a JSON API and serves a static HTML frontend.
 

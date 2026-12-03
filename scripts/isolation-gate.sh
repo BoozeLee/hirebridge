@@ -15,8 +15,8 @@
 # Usage: scripts/isolation-gate.sh [runtime] [image]
 set -uo pipefail
 
-RUNTIME="${1:-${HIREBRIDGE_ISOLATION_RUNTIME:-podman}}"
-IMAGE="${2:-${HIREBRIDGE_ISOLATION_IMAGE:-localhost/hirebridge:test}}"
+RUNTIME="${1:-${SHOWDOWN_ISOLATION_RUNTIME:-podman}}"
+IMAGE="${2:-${SHOWDOWN_ISOLATION_IMAGE:-localhost/showdown:test}}"
 UID_NUM="$(id -u)"
 GID_NUM="$(id -g)"
 # The REFUSED_HOME case below has to name the invoking user's home, but that
@@ -28,7 +28,7 @@ GID_NUM="$(id -g)"
 HOST_HOME="${HOME}"
 HOST_HOME_Q="'${HOST_HOME//\'/\'\\\'\'}'"
 
-WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/hirebridge-iso-gate.XXXXXX")"
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/showdown-iso-gate.XXXXXX")"
 chmod 755 "$WORKDIR"
 trap 'rm -rf "$WORKDIR"; [ -n "${NET_PID:-}" ] && kill "$NET_PID" 2>/dev/null' EXIT
 

@@ -17,7 +17,7 @@ const MAX_MUTATION_TARGETS: usize = 3;
 // marker string.
 //
 // A fixed marker looked neutral and was not: the first end-to-end run of this
-// suite claimed `--expect hirebridge`, and the marker read "[hirebridge] this
+// suite claimed `--expect showdown`, and the marker read "[showdown] this
 // file was replaced by the tamper suite", so corrupting a file left the
 // expected substring sitting in it and the gate passed. That reports a defeat
 // for a tamper that did not work, which is the same class of lie this suite

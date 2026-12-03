@@ -1,10 +1,10 @@
-# Contributing to HireBridge
+# Contributing to Showdown
 
 ## Setup
 
 ```bash
 git clone <repo>
-cd hirebridge
+cd showdown
 cargo build --release
 ```
 

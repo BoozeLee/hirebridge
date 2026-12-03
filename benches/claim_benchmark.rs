@@ -1,5 +1,5 @@
 use criterion::{criterion_group, criterion_main, Criterion};
-use hirebridge::claim::{Claim, VerificationStatus};
+use showdown::claim::{Claim, VerificationStatus};
 
 fn claim_creation(c: &mut Criterion) {
     c.bench_function("claim_new", |b| {

@@ -2,7 +2,7 @@
 
 ## Context
 
-HireBridge is a Rust CLI hiring verification tool with 5 completed layers:
+Showdown is a Rust CLI hiring verification tool with 5 completed layers:
 1. Gate (claim verification with SHA-256 checksum pinning)
 2. Harness (task execution sandbox)
 3. Team Formation (collaboration assessment)
@@ -34,7 +34,7 @@ React or plain HTML/JS dashboard to visualize candidate verification results.
 
 - `web/index.html` — single-page app
 - Shows: candidate list, claim status, verification results, mission scores, learning plans
-- Fetches from a new `hirebridge serve` CLI subcommand (REST API on port 8080)
+- Fetches from a new `showdown serve` CLI subcommand (REST API on port 8080)
 - Display: tables, charts (score distribution), candidate comparison view
 - Use `warp` or `axum` for the HTTP server (add to Cargo.toml)
 

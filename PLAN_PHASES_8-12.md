@@ -1,4 +1,4 @@
-# HireBridge — Detailed Phase Plans
+# Showdown — Detailed Phase Plans
 
 ## Phase 8: CI/CD Pipeline (GitHub Actions)
 
@@ -31,7 +31,7 @@ jobs:
       - run: cargo build --release
       - uses: softprops/action-gh-release@v1
         with:
-          files: target/release/hirebridge
+          files: target/release/showdown
 ```
 
 **8.2 — Rust Toolchain Pinning**
@@ -66,26 +66,26 @@ RUN cargo build --release
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates
-COPY --from=builder /app/target/release/hirebridge /usr/local/bin/
+COPY --from=builder /app/target/release/showdown /usr/local/bin/
 EXPOSE 8080
-CMD ["hirebridge", "serve"]
+CMD ["showdown", "serve"]
 ```
 
 **9.2 — docker-compose.yml**
 ```yaml
 version: '3.8'
 services:
-  hirebridge:
+  showdown:
     build: .
     ports:
       - "8080:8080"
     volumes:
-      - hirebridge-data:/app/data
+      - showdown-data:/app/data
     environment:
-      - HIREBRIDGE_DB_PATH=/app/data/hirebridge.db
-      - HIREBRIDGE_SERVER_ADDR=0.0.0.0:8080
+      - SHOWDOWN_DB_PATH=/app/data/showdown.db
+      - SHOWDOWN_SERVER_ADDR=0.0.0.0:8080
 volumes:
-  hirebridge-data:
+  showdown-data:
 ```
 
 **9.3 — .dockerignore**

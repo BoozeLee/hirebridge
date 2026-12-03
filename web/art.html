@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HireBridge — AI Art Generator</title>
+<title>Showdown — AI Art Generator</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem; }
@@ -34,7 +34,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 </head>
 <body>
 
-<h1>HireBridge Art Generator <span class="badge">Pollinations.ai</span></h1>
+<h1>Showdown Art Generator <span class="badge">Pollinations.ai</span></h1>
 <p class="subtitle">Generate graphical assets for your hiring dashboard — no API keys, no backend, runs entirely in the browser on Linux.</p>
 
 <div class="grid">
@@ -65,7 +65,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 <div class="card mt-2">
   <h2>Dashboard Assets</h2>
-  <p style="font-size:0.85rem; color:#8b949e;">Use these pre-built prompts for HireBridge-specific imagery:</p>
+  <p style="font-size:0.85rem; color:#8b949e;">Use these pre-built prompts for Showdown-specific imagery:</p>
   <pre style="background:#0d1117; padding:1rem; border-radius:6px; overflow-x:auto; margin-top:0.5rem; font-size:0.8rem; color:#c9d1d9;" id="assetPrompts"></pre>
 </div>
 
@@ -113,7 +113,7 @@ function generateRandom() {
   usePreset(prompts[Math.floor(Math.random() * prompts.length)]);
 }
 
-// Pre-built asset prompts for HireBridge
+// Pre-built asset prompts for Showdown
 document.getElementById('assetPrompts').textContent = `
 /* Hero banner for /serve */
 hero-banner: "Hiring verification dashboard, abstract network graph, blue and dark theme, wide format"

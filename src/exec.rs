@@ -69,7 +69,7 @@ pub fn run_timed(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let note = format!("\n[hirebridge] command timed out after {}s", timeout_secs);
+    let note = format!("\n[showdown] command timed out after {}s", timeout_secs);
     let out = wait_with_timeout(child, Duration::from_secs(timeout_secs), note)?;
     let combined = if out.stderr.is_empty() {
         out.stdout
@@ -100,7 +100,7 @@ pub fn clone_repo(url: &str, dest: &Path, timeout_secs: u64) -> Result<()> {
     let out = wait_with_timeout(
         child,
         Duration::from_secs(timeout_secs),
-        format!("[hirebridge] git clone timed out after {}s", timeout_secs),
+        format!("[showdown] git clone timed out after {}s", timeout_secs),
     )?;
     if out.exit_code != 0 {
         bail!("git clone failed for {}: {}", url, out.stderr.trim());

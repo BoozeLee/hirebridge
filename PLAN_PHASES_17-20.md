@@ -1,8 +1,8 @@
-# HireBridge — Phases 17–20 + Operational Implementation Plan
+# Showdown — Phases 17–20 + Operational Implementation Plan
 
 > **For agentic workers:** Execute task-by-task in native mode. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn HireBridge from a solid core verifier into a production-grade SaaS: real-time GitHub sync via webhooks, async DB pool for throughput, full RED metrics with verification-duration histograms, a polished dashboard, and operational pipelines (GHCR push, staging/prod deploy, Dependabot).
+**Goal:** Turn Showdown from a solid core verifier into a production-grade SaaS: real-time GitHub sync via webhooks, async DB pool for throughput, full RED metrics with verification-duration histograms, a polished dashboard, and operational pipelines (GHCR push, staging/prod deploy, Dependabot).
 
 **Architecture:**
 - Phase 17 adds a webhook endpoint (`/api/github/webhook`) with HMAC signature verification; on `push`/`pull_request` events it re-runs verification for affected candidates asynchronously via GraphQL-backed commit lookup.
@@ -185,7 +185,7 @@
 
 ### Task Ops.1: GHCR push verification + staging/prod deploy
 
-**This task was cut in half. The spec below describes infrastructure HireBridge
+**This task was cut in half. The spec below describes infrastructure Showdown
 does not have, and the decision on 2026-10-04 was to build only the part that
 can be verified.**
 
@@ -204,7 +204,7 @@ ships**. The `staging` job pulls the exact tag the `docker` job pushed to GHCR
 and runs it. Pulling rather than rebuilding is the point — a rebuild tests the
 Dockerfile, pulling tests the artifact someone would deploy.
 
-- [x] **Step 1 (re-scoped):** `staging` job in `ci.yml` — `needs: docker`, tag-gated, pulls the published image, waits on the container's own `HEALTHCHECK` rather than a guessed sleep, then asserts `/health` returns `"status":"ok"`, `/api/stats` returns `"total_candidates"`, `/` contains `HireBridge`, and `/src/tokens.css` contains `--color-accent`. That last one exists because every API check passes even if the image's `COPY --from=builder /app/web` is dropped, leaving a blank product behind working endpoints. The tag is derived as `${GITHUB_REF_NAME#v}` because `docker/metadata-action`'s `pattern={{version}}` strips the `v`, so `v1.2.3` publishes as `1.2.3`.
+- [x] **Step 1 (re-scoped):** `staging` job in `ci.yml` — `needs: docker`, tag-gated, pulls the published image, waits on the container's own `HEALTHCHECK` rather than a guessed sleep, then asserts `/health` returns `"status":"ok"`, `/api/stats` returns `"total_candidates"`, `/` contains `Showdown`, and `/src/tokens.css` contains `--color-accent`. That last one exists because every API check passes even if the image's `COPY --from=builder /app/web` is dropped, leaving a blank product behind working endpoints. The tag is derived as `${GITHUB_REF_NAME#v}` because `docker/metadata-action`'s `pattern={{version}}` strips the `v`, so `v1.2.3` publishes as `1.2.3`.
 - [ ] **Step 1b (dropped, deliberately):** `prod` job with manual approval, 15-min monitor window, and auto-rollback. Nothing to monitor, nothing to roll back. Blocked on a deploy target, not on effort.
 - [ ] **Step 1c (dropped, deliberately):** `rollback` job. Same reason.
 - [ ] **Step 2 (deferred):** GitHub Environments `staging` and `production`. Skipped for now — an environment with no deploy job pointed at it gates nothing, and it is trivial to add when a target exists.

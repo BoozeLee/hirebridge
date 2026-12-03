@@ -1,15 +1,15 @@
 use clap::{Parser, Subcommand};
-use hirebridge::claim::{Claim, VerificationStatus};
-use hirebridge::config::Config;
-use hirebridge::db::Database;
-use hirebridge::github::GitHubClient;
-use hirebridge::harness::{ExpectedOutcome, Harness, Task};
-use hirebridge::serve::start_server;
-use hirebridge::tamper::TamperDetector;
-use hirebridge::verify::Verifier;
+use showdown::claim::{Claim, VerificationStatus};
+use showdown::config::Config;
+use showdown::db::Database;
+use showdown::github::GitHubClient;
+use showdown::harness::{ExpectedOutcome, Harness, Task};
+use showdown::serve::start_server;
+use showdown::tamper::TamperDetector;
+use showdown::verify::Verifier;
 
 #[derive(Parser)]
-#[command(name = "hirebridge")]
+#[command(name = "showdown")]
 #[command(about = "AI-powered hiring verification tool")]
 struct Cli {
     #[command(subcommand)]
@@ -144,7 +144,7 @@ fn main() -> anyhow::Result<()> {
             db.insert_claim(&claim)?;
             println!("Claim submitted: {}", claim.id);
             println!(
-                "  {} verification command(s) will run; verify it with: hirebridge verify {}",
+                "  {} verification command(s) will run; verify it with: showdown verify {}",
                 claim.verification_commands.len(),
                 claim.id
             );
@@ -329,7 +329,7 @@ fn main() -> anyhow::Result<()> {
             let config = Config::from_env();
             let addr_str = addr.unwrap_or_else(|| config.server_addr.clone());
             let addr: std::net::SocketAddr = addr_str.parse()?;
-            tracing::info!("HireBridge starting at {}", addr);
+            tracing::info!("Showdown starting at {}", addr);
             tracing::info!(config = ?config.to_map(), "configuration");
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(start_server(config.db_path, addr));

@@ -1,0 +1,17 @@
+# Example proofs for AI roles. Written for the site, not taken from real candidates.
+- claim: "I built a RAG pipeline with evals"
+  cmd: |-
+    showdown claim "RAG with evals" \
+      --verify "pytest tests/test_retrieval.py" \
+      --verify "python eval.py --min-recall 0.8"
+- claim: "I wrote an MCP server with six tools"
+  cmd: |-
+    showdown claim "MCP server" \
+      --verify "npm test" \
+      --verify "grep -c 'server.tool(' src/index.ts" \
+      --expect "6"
+- claim: "I fine-tuned a model with LoRA"
+  cmd: |-
+    showdown claim "LoRA fine-tune" \
+      --verify "test -f adapter/adapter_config.json" \
+      --verify "python check_adapter.py --rank 16"
