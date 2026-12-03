@@ -11,11 +11,11 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> Self {
         Config {
-            db_path: env_or_default("HIREBRIDGE_DB_PATH", "hirebridge.db"),
-            server_addr: env_or_default("HIREBRIDGE_SERVER_ADDR", "0.0.0.0:8080"),
-            log_level: env_or_default("HIREBRIDGE_LOG_LEVEL", "info"),
+            db_path: env_or_default("SHOWDOWN_DB_PATH", "showdown.db"),
+            server_addr: env_or_default("SHOWDOWN_SERVER_ADDR", "0.0.0.0:8080"),
+            log_level: env_or_default("SHOWDOWN_LOG_LEVEL", "info"),
             github_token: std::env::var("GITHUB_TOKEN").ok(),
-            temp_dir: env_or_default("HIREBRIDGE_TEMP_DIR", "/tmp/hirebridge"),
+            temp_dir: env_or_default("SHOWDOWN_TEMP_DIR", "/tmp/showdown"),
         }
     }
 

@@ -7,13 +7,13 @@
 //! that shells out to podman is slow, needs a runtime present, and would make
 //! `cargo test` fail on a machine without containers.
 
-use hirebridge::isolation::{isolation_argv, IsolationConfig, Mode as IsolationMode};
+use showdown::isolation::{isolation_argv, IsolationConfig, Mode as IsolationMode};
 use std::path::Path;
 
 fn cfg() -> IsolationConfig {
     IsolationConfig {
         runtime: "podman".into(),
-        image: "localhost/hirebridge:test".into(),
+        image: "localhost/showdown:test".into(),
         uid: 1000,
         gid: 1000,
         allow_network: false,
@@ -188,7 +188,7 @@ fn a_read_write_rootfs_is_refused_unless_explicitly_asked_for() {
 #[test]
 fn isolation_is_off_unless_something_asks_for_it() {
     // An unrecognised or absent value must mean Off, not "probably on". A typo
-    // in HIREBRIDGE_ISOLATION must not quietly turn a guarded build into an
+    // in SHOWDOWN_ISOLATION must not quietly turn a guarded build into an
     // unisolated one, or vice versa.
     for value in [
         None,
@@ -219,15 +219,15 @@ fn required_mode_refuses_when_the_runtime_is_missing() {
     // verification that ran unisolated would report the same Pass as an
     // isolated one, and nothing downstream could tell.
     let bogus = IsolationConfig {
-        runtime: "hirebridge-no-such-runtime".into(),
-        image: "localhost/hirebridge:test".into(),
+        runtime: "showdown-no-such-runtime".into(),
+        image: "localhost/showdown:test".into(),
         uid: 1000,
         gid: 1000,
         allow_network: false,
         read_only_rootfs: true,
     };
     assert!(
-        hirebridge::isolation::require_available(&bogus).is_err(),
+        showdown::isolation::require_available(&bogus).is_err(),
         "a missing runtime must be an error, not a fallback"
     );
 }
@@ -239,11 +239,11 @@ fn required_mode_refuses_when_the_image_is_missing() {
     let present = IsolationConfig::default();
     let missing_image = IsolationConfig {
         runtime: present.runtime.clone(),
-        image: "hirebridge-no-such-image:does-not-exist".into(),
+        image: "showdown-no-such-image:does-not-exist".into(),
         ..present
     };
     assert!(
-        hirebridge::isolation::require_available(&missing_image).is_err(),
+        showdown::isolation::require_available(&missing_image).is_err(),
         "a missing image must be an error, not a fallback"
     );
 }

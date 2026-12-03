@@ -34,7 +34,7 @@ const $ = (sel) => document.querySelector(sel);
 function describe(error) {
   if (error instanceof ApiError) {
     if (error.isNetwork) {
-      return "The HireBridge server did not respond. Check that it is running, then try again.";
+      return "The Showdown server did not respond. Check that it is running, then try again.";
     }
     return error.message;
   }

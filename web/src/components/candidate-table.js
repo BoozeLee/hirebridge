@@ -54,7 +54,7 @@ export function tableEmpty() {
         its pass and fail counts.
       </p>
       <div class="state-actions">
-        <code>hirebridge submit</code>
+        <code>showdown submit</code>
       </div>
     </div>
   `;

@@ -11,20 +11,20 @@ FROM alpine:3.20
 
 RUN apk add --no-cache ca-certificates
 
-COPY --from=builder /app/target/release/hirebridge /usr/local/bin/hirebridge
+COPY --from=builder /app/target/release/showdown /usr/local/bin/showdown
 COPY --from=builder /app/web /app/web
 
 WORKDIR /app
 
 # The image defaults to the same database path docker-compose.yml uses, and
 # creates it. Before this, a bare `docker run` of the published image either
-# wrote a stray hirebridge.db into /app or, when pointed at /data the way
+# wrote a stray showdown.db into /app or, when pointed at /data the way
 # compose points it, hit a directory that did not exist and answered every
 # /api request with a 500. Declaring VOLUME also means an orchestrator can
 # mount real storage here without a read-write root filesystem.
-ENV HIREBRIDGE_DB_PATH=/data/hirebridge.db
-ENV HIREBRIDGE_TEMP_DIR=/tmp/hirebridge
-ENV HIREBRIDGE_SERVER_ADDR=0.0.0.0:8080
+ENV SHOWDOWN_DB_PATH=/data/showdown.db
+ENV SHOWDOWN_TEMP_DIR=/tmp/showdown
+ENV SHOWDOWN_SERVER_ADDR=0.0.0.0:8080
 RUN mkdir -p /data
 VOLUME ["/data"]
 
@@ -39,4 +39,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD wget -qO- http://localhost:8080/health >/dev/null \
       && wget -qO- http://localhost:8080/api/stats >/dev/null || exit 1
 
-CMD ["hirebridge", "serve"]
+CMD ["showdown", "serve"]

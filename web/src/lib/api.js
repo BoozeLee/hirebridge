@@ -38,7 +38,7 @@ async function request(path, options = {}) {
       ...options,
     });
   } catch (cause) {
-    throw new ApiError("Could not reach the HireBridge server.", {
+    throw new ApiError("Could not reach the Showdown server.", {
       status: 0,
       cause,
     });

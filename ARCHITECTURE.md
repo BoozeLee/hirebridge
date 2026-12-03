@@ -1,8 +1,8 @@
-# HireBridge Architecture
+# Showdown Architecture
 
 ## System Overview
 
-HireBridge is a Rust CLI + web server that verifies hiring claims through evidence-based analysis.
+Showdown is a Rust CLI + web server that verifies hiring claims through evidence-based analysis.
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
@@ -70,7 +70,7 @@ HireBridge is a Rust CLI + web server that verifies hiring claims through eviden
 
 ## Database Schema
 
-SQLite database (`hirebridge.db`) with tables:
+SQLite database (`showdown.db`) with tables:
 - `claims` — claim text, candidate, status, checksum
 - `verification_results` — evidence, pass/fail, details
 - `missions` — mission definitions and results

@@ -1,11 +1,11 @@
-use hirebridge::claim::{Claim, VerificationStatus};
-use hirebridge::db::Database;
-use hirebridge::exec;
-use hirebridge::github::GitHubClient;
-use hirebridge::harness::{ExpectedOutcome, Harness};
-use hirebridge::serve::routes;
-use hirebridge::tamper::{Mutation, TamperDetector};
-use hirebridge::verify::Verifier;
+use showdown::claim::{Claim, VerificationStatus};
+use showdown::db::Database;
+use showdown::exec;
+use showdown::github::GitHubClient;
+use showdown::harness::{ExpectedOutcome, Harness};
+use showdown::serve::routes;
+use showdown::tamper::{Mutation, TamperDetector};
+use showdown::verify::Verifier;
 use metrics_exporter_prometheus::PrometheusHandle;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -34,7 +34,7 @@ fn global_metrics() -> PrometheusHandle {
     static HANDLE: OnceLock<PrometheusHandle> = OnceLock::new();
     HANDLE
         .get_or_init(|| {
-            hirebridge::metrics::prometheus_builder()
+            showdown::metrics::prometheus_builder()
                 .expect("bucket configuration is valid")
                 .install_recorder()
                 .expect("the global recorder installs once per process")
@@ -153,7 +153,7 @@ async fn unopenable_database_is_a_500_not_a_panic() {
     let blocker = dir.path().join("not-a-dir");
     std::fs::write(&blocker, b"x").unwrap();
     let db_path = blocker
-        .join("nested/hirebridge.db")
+        .join("nested/showdown.db")
         .to_string_lossy()
         .to_string();
     assert!(
@@ -270,7 +270,7 @@ async fn the_server_still_answers_after_repeated_database_failures() {
     let blocker = dir.path().join("not-a-dir");
     std::fs::write(&blocker, b"x").unwrap();
     let db_path = blocker
-        .join("nested/hirebridge.db")
+        .join("nested/showdown.db")
         .to_string_lossy()
         .to_string();
 
@@ -512,14 +512,14 @@ fn tamper_suite_catches_every_mutation_it_actually_applied() {
 /// Regression: a corruption that overwrote the file with a fixed marker string
 /// left the expected substring inside the corrupted file, so the gate passed and
 /// the suite reported a defeat for a tamper that never worked. Found by running
-/// the release binary against `--expect hirebridge` while the marker read
-/// "[hirebridge] this file was replaced by the tamper suite".
+/// the release binary against `--expect showdown` while the marker read
+/// "[showdown] this file was replaced by the tamper suite".
 #[test]
 fn a_corruption_cannot_leave_the_expected_token_in_the_file_it_corrupts() {
     let repo = tempfile::tempdir().unwrap();
     make_git_repo_with(
         repo.path(),
-        &[("Cargo.toml", "[package]\nname = \"hirebridge\"\n")],
+        &[("Cargo.toml", "[package]\nname = \"showdown\"\n")],
     );
     let mut claim = Claim::new(
         "cand-marker",
@@ -528,7 +528,7 @@ fn a_corruption_cannot_leave_the_expected_token_in_the_file_it_corrupts() {
     );
     // The expected token is the tool's own name, which is exactly what a
     // marker-based corruption used to write into the file.
-    claim.add_command("cat Cargo.toml", Some("hirebridge"), 5);
+    claim.add_command("cat Cargo.toml", Some("showdown"), 5);
 
     let result = TamperDetector::new().run_tamper_suite(&claim).unwrap();
 
@@ -892,7 +892,7 @@ fn an_unknown_verification_status_is_rejected_rather_than_defaulted() {
 
 #[test]
 fn aggregate_stats_reflect_recorded_claims() {
-    use hirebridge::analytics::AnalyticsEngine;
+    use showdown::analytics::AnalyticsEngine;
 
     let tmp = tempfile::tempdir().unwrap();
     let db = Database::new(&tmp.path().join("hb-stats.db").to_string_lossy()).unwrap();
@@ -1068,7 +1068,7 @@ const GITHUB_LIST_PR: &str = r#"{
 
 #[test]
 fn a_pull_request_from_the_list_endpoint_deserializes_without_a_merged_field() {
-    let pr: hirebridge::github::GitHubPR =
+    let pr: showdown::github::GitHubPR =
         serde_json::from_str(GITHUB_LIST_PR).expect("the list endpoint sends no `merged` field");
     assert_eq!(pr.number, 1);
     assert_eq!(pr.state, "closed");
@@ -1081,15 +1081,15 @@ fn a_pull_request_from_the_list_endpoint_deserializes_without_a_merged_field() {
 #[test]
 fn merged_is_derived_from_merged_at_not_deserialized() {
     let unmerged = GITHUB_LIST_PR.replace("\"2026-01-03T04:05:06Z\"", "null");
-    let open: hirebridge::github::GitHubPR = serde_json::from_str(&unmerged).unwrap();
+    let open: showdown::github::GitHubPR = serde_json::from_str(&unmerged).unwrap();
     assert!(
         !open.merged(),
         "an unmerged pull request has a null merged_at"
     );
 }
 
-fn harness_task(outcome: ExpectedOutcome) -> hirebridge::harness::Task {
-    hirebridge::harness::Task {
+fn harness_task(outcome: ExpectedOutcome) -> showdown::harness::Task {
+    showdown::harness::Task {
         id: "task-expectation".to_string(),
         title: "prove the expectation matters".to_string(),
         description: "fixture".to_string(),

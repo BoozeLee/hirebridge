@@ -200,7 +200,7 @@ pub fn routes(
                     "detail": "GitHub sync is not implemented. No GitHub API call \
                                was made and no candidate history was read. \
                                Verify a claim with the CLI instead: \
-                               hirebridge verify <claim-id>",
+                               showdown verify <claim-id>",
                 })),
                 warp::http::StatusCode::NOT_IMPLEMENTED,
             )
@@ -235,7 +235,7 @@ pub fn routes(
 }
 
 pub async fn start_server(db_path: String, addr: std::net::SocketAddr) {
-    let api_key = std::env::var("HIREBRIDGE_API_KEY")
+    let api_key = std::env::var("SHOWDOWN_API_KEY")
         .ok()
         .filter(|k| !k.is_empty());
     let recorder = metrics::prometheus_builder()
@@ -245,7 +245,7 @@ pub async fn start_server(db_path: String, addr: std::net::SocketAddr) {
 
     tracing::info!(
         auth_enabled = api_key.is_some(),
-        "HireBridge dashboard starting"
+        "Showdown dashboard starting"
     );
 
     warp::serve(routes(db_path, api_key, recorder))

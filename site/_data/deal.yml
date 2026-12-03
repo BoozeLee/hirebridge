@@ -1,0 +1,22 @@
+# Simulated hands for the interactive table on the home page.
+- seat: Candidate A
+  claim: Built a RAG pipeline with evals
+  cmd: pytest tests/test_retrieval.py
+  result: pass
+  out: "14 passed in 3.2s (exit 0)"
+  tamper: caught
+  tamper_out: "deleted retriever.py → pytest fails. Proof noticed."
+- seat: Candidate B
+  claim: Fine-tuned a model with LoRA
+  cmd: test -f adapter/adapter_config.json
+  result: fail
+  out: "no adapter in the repo (exit 1)"
+  tamper: none
+  tamper_out: "Nothing to tamper with: the claim never verified."
+- seat: Candidate C
+  claim: Wrote an MCP server with six tools
+  cmd: grep -c 'server.tool(' src/index.ts
+  result: pass
+  out: "6 (exit 0)"
+  tamper: missed
+  tamper_out: "emptied README.md → still passes. Proof only reads one file: ask for npm test too."

@@ -1,4 +1,4 @@
-# Dependabot for HireBridge.
+# Dependabot for Showdown.
 #
 # Two ecosystems, because the project has exactly two dependency surfaces: the
 # Cargo workspace and the Actions used by CI. The `groups` blocks matter more

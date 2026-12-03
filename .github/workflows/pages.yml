@@ -1,7 +1,7 @@
 name: Landing page
 
-# Publishes site/ to GitHub Pages. Only runs when the landing page changes,
-# so ordinary Rust commits do not redeploy it.
+# Builds the Jekyll site in site/ and publishes it to GitHub Pages. Only runs
+# when the site changes, so ordinary Rust commits do not redeploy it.
 on:
   push:
     branches: [main]
@@ -18,16 +18,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./site
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

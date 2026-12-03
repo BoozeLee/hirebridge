@@ -1,4 +1,4 @@
-# HireBridge Remaining Phases — Research-Backed Plan
+# Showdown Remaining Phases — Research-Backed Plan
 
 ## Research Findings (cargo audit, available tools, skills)
 
@@ -61,7 +61,7 @@
 **Goal:** One-command deployment via Docker.
 
 1. `Dockerfile` — multi-stage build, minimal image
-2. `docker-compose.yml` — HireBridge + SQLite volume
+2. `docker-compose.yml` — Showdown + SQLite volume
 3. `.dockerignore` — exclude target/, .git
 4. Health check endpoint for Docker
 5. Docker Hub / GHCR image publishing (via CI)
@@ -75,7 +75,7 @@
 
 ## Phase 10: Monitoring & Observability
 
-**Goal:** Production visibility into HireBridge operations.
+**Goal:** Production visibility into Showdown operations.
 
 1. Structured JSON logging (replace println!)
 2. Metrics endpoint `/metrics` (Prometheus format)

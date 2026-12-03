@@ -101,7 +101,7 @@ impl GitHubClient {
         let response = self
             .client
             .get(&url)
-            .header("User-Agent", "hirebridge")
+            .header("User-Agent", "showdown")
             .query(&[("per_page", "100")])
             .send()
             .await
@@ -136,7 +136,7 @@ impl GitHubClient {
         let response = self
             .client
             .get(&url)
-            .header("User-Agent", "hirebridge")
+            .header("User-Agent", "showdown")
             .query(&[("state", "all"), ("per_page", "100")])
             .send()
             .await
@@ -162,7 +162,7 @@ impl GitHubClient {
         let response = self
             .client
             .get(&url)
-            .header("User-Agent", "hirebridge")
+            .header("User-Agent", "showdown")
             .send()
             .await
             .map_err(|e| anyhow::anyhow!("Failed to fetch contributions: {}", e))?;

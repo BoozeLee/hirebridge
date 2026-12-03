@@ -1,6 +1,6 @@
 //! Container isolation for artifacts under test.
 //!
-//! HireBridge executes verification commands through `sh -c`, which is
+//! Showdown executes verification commands through `sh -c`, which is
 //! unconstrained by design: a verification command is meant to be able to run
 //! `cargo test` or `npm ci`. That is fine while the command comes from the
 //! operator. It stops being fine the moment the text being executed was written
@@ -45,20 +45,20 @@ pub struct IsolationConfig {
 }
 
 impl Default for IsolationConfig {
-    /// Reads `HIREBRIDGE_ISOLATION_RUNTIME`, `HIREBRIDGE_ISOLATION_IMAGE` and
-    /// `HIREBRIDGE_ISOLATION_NETWORK`, defaulting to the locked-down shape:
+    /// Reads `SHOWDOWN_ISOLATION_RUNTIME`, `SHOWDOWN_ISOLATION_IMAGE` and
+    /// `SHOWDOWN_ISOLATION_NETWORK`, defaulting to the locked-down shape:
     /// podman, a local image, no network. Anything looser has to be asked for.
     fn default() -> Self {
         let uid = current_uid();
         Self {
-            runtime: std::env::var("HIREBRIDGE_ISOLATION_RUNTIME")
+            runtime: std::env::var("SHOWDOWN_ISOLATION_RUNTIME")
                 .unwrap_or_else(|_| "podman".to_string()),
-            image: std::env::var("HIREBRIDGE_ISOLATION_IMAGE")
-                .unwrap_or_else(|_| "localhost/hirebridge:test".to_string()),
+            image: std::env::var("SHOWDOWN_ISOLATION_IMAGE")
+                .unwrap_or_else(|_| "localhost/showdown:test".to_string()),
             uid,
             gid: current_gid(),
             allow_network: matches!(
-                std::env::var("HIREBRIDGE_ISOLATION_NETWORK").as_deref(),
+                std::env::var("SHOWDOWN_ISOLATION_NETWORK").as_deref(),
                 Ok("host") | Ok("bridge")
             ),
             read_only_rootfs: true,
@@ -99,7 +99,7 @@ pub fn isolation_argv(cfg: &IsolationConfig, command: &str, work_dir: &Path) -> 
         // Without this, `sh` is SIGKILLed but the container's init is not, so a
         // timeout could leave the container running with no way to reach it.
         "--name".to_string(),
-        format!("hirebridge-iso-{}", std::process::id()),
+        format!("showdown-iso-{}", std::process::id()),
     ];
 
     if cfg.read_only_rootfs {
@@ -152,8 +152,8 @@ pub fn run_isolated_timed(
         .stderr(std::process::Stdio::piped())
         .spawn()?;
     let note = format!(
-        "\n[hirebridge] isolated command timed out after {}s; the container was \
-         signalled but may still be running as hirebridge-iso-{}",
+        "\n[showdown] isolated command timed out after {}s; the container was \
+         signalled but may still be running as showdown-iso-{}",
         timeout_secs,
         std::process::id()
     );
@@ -174,11 +174,11 @@ pub fn run_isolated_timed(
 ///
 /// Off by default and deliberately opt-in: turning it on requires a container
 /// runtime and a local image, and a verification that silently changed how it
-/// executes would change what its Pass means. Set `HIREBRIDGE_ISOLATION=required`
+/// executes would change what its Pass means. Set `SHOWDOWN_ISOLATION=required`
 /// to refuse to verify at all when isolation cannot be honoured, rather than
 /// quietly running the artifact unisolated.
 pub fn mode() -> Mode {
-    Mode::from_value(std::env::var("HIREBRIDGE_ISOLATION").ok().as_deref())
+    Mode::from_value(std::env::var("SHOWDOWN_ISOLATION").ok().as_deref())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,7 +224,7 @@ pub fn run(command: &str, work_dir: &Path, timeout_secs: u64) -> Result<(String,
         tracing::warn!(
             error = %err,
             "isolation is on but unavailable; running the command UNISOLATED on the \
-             host. Set HIREBRIDGE_ISOLATION=required to refuse instead."
+             host. Set SHOWDOWN_ISOLATION=required to refuse instead."
         );
         let (out, code, elapsed) = exec::run_timed(command, work_dir, timeout_secs)?;
         return Ok((out, code, elapsed));
@@ -260,7 +260,7 @@ pub fn require_available(cfg: &IsolationConfig) -> Result<()> {
     if !inspect.status.success() {
         anyhow::bail!(
             "isolation image {:?} is not present locally; pull it or set \
-             HIREBRIDGE_ISOLATION_IMAGE",
+             SHOWDOWN_ISOLATION_IMAGE",
             cfg.image
         );
     }
