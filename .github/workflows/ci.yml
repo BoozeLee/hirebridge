@@ -184,7 +184,7 @@ jobs:
       # step back -- it is not wrong in general, only wrong here.
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -226,7 +226,7 @@ jobs:
       packages: read
     steps:
       - name: Log in to GHCR to read the image just pushed
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
