@@ -1,0 +1,83 @@
+---
+layout: default
+title: Turn a job post into proof
+description: Paste a job post and get three proof requirements, a two-hour work sample and a walkthrough scorecard. Free, no account.
+scripts: [/assets/js/hire.js]
+---
+<section class="tool-band" id="tool">
+  <div class="wrap">
+
+    <div id="viewer" hidden>
+      <div class="tool-head on-felt">
+        <h1 id="v-title">Role</h1>
+        <p id="v-sub"></p>
+      </div>
+      <div class="tool-grid">
+        <div id="v-brief" class="panel"></div>
+        <aside class="panel">
+          <div class="seg" role="group" aria-label="I am">
+            <button type="button" class="on" data-as="cand" aria-pressed="true">Candidate</button>
+            <button type="button" data-as="team" aria-pressed="false">Hiring team</button>
+          </div>
+          <h2 class="panel-title" id="v-check-title">Check my card against this role</h2>
+          <p class="hint" id="v-check-hint">Paste your proof card link. You'll see what you already prove and what to build next. Nothing is sent anywhere.</p>
+          <label class="field"><span>Proof card link</span>
+            <input id="card-link" type="url" inputmode="url" placeholder="https://…/card/#c=…" autocomplete="off">
+          </label>
+          <button class="btn chip" id="check-card" type="button">Check coverage</button>
+          <p class="err" id="card-err" role="alert"></p>
+          <div id="v-cov"></div>
+          <p class="hint" id="no-card">No card yet? <a href="{{ '/card/' | relative_url }}">Make one in two minutes</a>.</p>
+        </aside>
+      </div>
+    </div>
+
+    <div id="broken" class="panel narrow" hidden>
+      <h1 class="panel-title">This role link is incomplete</h1>
+      <p>Part of the link was probably cut off. Ask the hiring team for the full link.</p>
+      <a class="btn chip" href="{{ '/hire/' | relative_url }}">Make a role link</a>
+    </div>
+
+    <div id="builder">
+      <div class="tool-head on-felt">
+        <h1>Turn a job post into proof</h1>
+        <p>Paste the post or describe who you need. You'll get the proof to ask for, a two-hour work sample and a walkthrough scorecard. Simple rules, no AI judging anyone, nothing leaves your browser.</p>
+      </div>
+      <div class="tool-grid">
+        <form class="panel" id="role-form" novalidate>
+          <label class="field"><span>Role</span><input id="r-title" maxlength="80" placeholder="LLM engineer"></label>
+          <label class="field"><span>Team or company <small>(optional)</small></span><input id="r-org" maxlength="60" placeholder="Acme AI, Antwerp"></label>
+          <label class="field"><span>Job post, or who you need in your own words</span>
+            <textarea id="r-post" rows="7" placeholder="We need someone who can ship evals for our LLM feature and keep our RAG answers correct."></textarea></label>
+          <div class="field"><span>What the role is about <small>(detected from your text; tap to change, up to three)</small></span>
+            <div class="chips" id="r-areas"></div>
+          </div>
+          <div class="two">
+            <label class="field"><span>Level</span>
+              <select id="r-level"><option value="j">Junior</option><option value="m" selected>Mid</option><option value="s">Senior</option></select></label>
+            <label class="field"><span>We'll answer everyone by</span><input id="r-by" type="date"></label>
+          </div>
+          <label class="field"><span>Where candidates send their card <small>(email or link, optional)</small></span><input id="r-contact" maxlength="120" placeholder="jobs@acme.ai"></label>
+        </form>
+
+        <aside class="preview">
+          <div id="r-out" class="panel"></div>
+          <div class="share panel">
+            <button class="btn chip wide" id="make-link" type="button">Get the role link</button>
+            <p class="err" id="make-err" role="alert"></p>
+            <div id="share" hidden>
+              <label class="field"><span>Role link for candidates</span><input id="share-url" readonly></label>
+              <div class="row">
+                <button class="btn line" id="copy-link" type="button">Copy link</button>
+                <a class="btn line" id="open-link" href="#" target="_blank" rel="noopener">Open role</a>
+                <button class="btn line" id="copy-text" type="button">Copy as text</button>
+              </div>
+              <p class="hint">Put it in your job post. Candidates check their cards against it before they apply, so you get fewer, stronger applications.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+  </div>
+</section>

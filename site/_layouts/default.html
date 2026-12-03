@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ site.lang }}">
+<html lang="{{ site.lang }}" data-base="{{ site.baseurl }}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
-<meta name="description" content="{{ site.description | strip }}">
-<meta property="og:title" content="{{ site.title }}: {{ site.tagline }}">
-<meta property="og:description" content="{{ site.description | strip }}">
+<meta name="description" content="{{ page.description | default: site.description | strip }}">
+<meta property="og:title" content="{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}">
+<meta property="og:description" content="{{ page.description | default: site.description | strip }}">
 <meta property="og:url" content="{{ page.url | absolute_url }}">
 {% if site.hero_image %}<meta property="og:image" content="{{ site.hero_image | absolute_url }}">
 <meta name="twitter:card" content="summary_large_image">{% else %}<meta name="twitter:card" content="summary">{% endif %}
@@ -16,12 +16,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
 </head>
-<body>
+<body class="{{ page.body_class }}">
 {% include nav.html %}
 <main id="main">
 {{ content }}
 </main>
 {% include footer.html %}
-<script src="{{ '/assets/js/table.js' | relative_url }}"></script>
+<script type="application/json" id="areas">{{ site.data.areas | jsonify }}</script>
+<script src="{{ '/assets/js/lib.js' | relative_url }}"></script>
+{% for s in page.scripts %}<script src="{{ s | relative_url }}"></script>
+{% endfor %}
 </body>
 </html>

@@ -1,0 +1,99 @@
+---
+layout: default
+title: Make a proof card
+description: Turn your real AI work into a proof card you can paste into any application. Free, no account; the card lives in its own link.
+scripts: [/assets/js/card.js]
+---
+<section class="tool-band" id="tool">
+  <div class="wrap">
+
+    <div id="viewer" hidden>
+      <div class="tool-head on-felt">
+        <h1 id="view-title">Proof card</h1>
+        <p>This card lives inside its link. Open the work, re-run what's re-runnable, then decide for yourself.</p>
+      </div>
+      <div class="tool-grid">
+        <div id="view-card" class="card-slot"></div>
+        <aside class="panel">
+          <h2 class="panel-title">Check it against a role</h2>
+          <p class="hint">Paste a role link made with Showdown's hiring tool. You'll see which requirements this card already proves and what's missing.</p>
+          <label class="field"><span>Role link</span>
+            <input id="role-link" type="url" inputmode="url" placeholder="https://…/hire/#r=…" autocomplete="off">
+          </label>
+          <button class="btn chip" id="check-role" type="button">Check coverage</button>
+          <p class="err" id="role-err" role="alert"></p>
+          <div id="view-cov"></div>
+          <div class="panel-actions">
+            <a class="btn line" href="{{ '/card/' | relative_url }}" id="own-card">Make your own card</a>
+            <button class="link-btn" id="edit-copy" type="button">Edit a copy of this card</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div id="broken" class="panel narrow" hidden>
+      <h1 class="panel-title">This card link is incomplete</h1>
+      <p>Part of the link was probably cut off when it was copied. Ask the sender for the full link, or make your own card.</p>
+      <a class="btn chip" href="{{ '/card/' | relative_url }}">Make a proof card</a>
+    </div>
+
+    <div id="builder">
+      <div class="tool-head on-felt">
+        <h1>Make your proof card</h1>
+        <p>One real project is enough. Your card is saved in this browser while you work and lives in its share link after; there's no account and no database.</p>
+      </div>
+      <div class="tool-grid">
+        <form class="panel" id="card-form" novalidate>
+          <fieldset>
+            <legend>About you</legend>
+            <label class="field"><span>Name</span><input id="f-name" maxlength="60" autocomplete="name" placeholder="Lena Maes"></label>
+            <label class="field"><span>What you do, in one line</span><input id="f-head" maxlength="90" placeholder="Self-taught AI engineer, ex-accountant"></label>
+            <label class="field"><span>Where <small>(optional)</small></span><input id="f-loc" maxlength="60" placeholder="Ghent · remote"></label>
+            <div class="field"><span>Open to</span>
+              <div class="checks" id="f-open">
+                <label><input type="checkbox" value="job"> A job</label>
+                <label><input type="checkbox" value="freelance"> Freelance work</label>
+                <label><input type="checkbox" value="collab"> Collaboration</label>
+                <label><input type="checkbox" value="cofounder"> Co-founding</label>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Your proof</legend>
+            <p class="hint">Each claim is one sentence about something you made, plus a link to it. Code isn't required: a write-up, eval report, prototype or case study counts.</p>
+            <div id="claims"></div>
+            <button class="btn line" id="add-claim" type="button">Add another claim</button>
+          </fieldset>
+
+          <details class="more">
+            <summary>Profile links <small>(optional)</small></summary>
+            <label class="field"><span>GitHub</span><input id="k-gh" inputmode="url" placeholder="github.com/you"></label>
+            <label class="field"><span>Hugging Face</span><input id="k-hf" inputmode="url" placeholder="huggingface.co/you"></label>
+            <label class="field"><span>LinkedIn</span><input id="k-li" inputmode="url" placeholder="linkedin.com/in/you"></label>
+            <label class="field"><span>Website</span><input id="k-web" inputmode="url" placeholder="you.dev"></label>
+          </details>
+        </form>
+
+        <aside class="preview">
+          <div id="preview" class="card-slot"></div>
+          <div class="share panel">
+            <button class="btn chip wide" id="make-link" type="button">Get my share link</button>
+            <p class="err" id="make-err" role="alert"></p>
+            <div id="share" hidden>
+              <label class="field"><span>Your card's link</span><input id="share-url" readonly></label>
+              <div class="row">
+                <button class="btn line" id="copy-link" type="button">Copy link</button>
+                <a class="btn line" id="open-link" href="#" target="_blank" rel="noopener">Open card</a>
+                <button class="btn line" id="copy-text" type="button">Copy as text</button>
+              </div>
+              <p class="hint" id="share-note">Paste it into applications, DMs and emails. Anyone with the link can see the card; nobody else can.</p>
+            </div>
+            <button class="link-btn" id="reset" type="button">Start over</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+  </div>
+</section>

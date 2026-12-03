@@ -1,9 +1,9 @@
 title: Showdown
-tagline: Where AI talent shows its hand.
+tagline: Show what you built. Get hired for it.
 description: >-
-  Showdown connects AI companies and recruiters with candidates who put their
-  cards on the table. Every claim comes with the commands that prove it, and
-  Showdown re-runs them before anyone books an interview.
+  Showdown connects people hiring in AI with people who build with it.
+  Builders make a free proof card of their real work; hiring teams turn a job
+  post into the proof they want to see. Humans decide, nothing ranks you.
 url: https://boozelee.github.io
 baseurl: /showdown
 repo: https://github.com/BoozeLee/showdown

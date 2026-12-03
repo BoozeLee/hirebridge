@@ -1,0 +1,261 @@
+# The AI-role library behind Showdown. Every template, requirement, challenge and
+# learning link on the site comes from this file, so editing it changes the product.
+#
+# id       short stable key (used inside share links; never rename)
+# name     what people see
+# kw       words in a job post that point to this area (lower case)
+# claim    a starting sentence for a candidate's claim
+# reqs     proof requirements a hirer gets for this area
+# chal     a scoped work sample, two hours at most
+# ask      questions for a 15-minute walkthrough call
+# learn    free places to learn what the requirements ask for
+
+- id: llm
+  name: "LLM apps & RAG"
+  kw: [llm, rag, retrieval, "vector", embedding, langchain, llamaindex, chatbot, "gpt", "claude", "openai", "anthropic", "semantic search", "knowledge base", "copilot"]
+  claim: "I built a retrieval app that answers questions over ___ and reaches ___ on my eval set."
+  reqs:
+    - id: llm1
+      need: "Has shipped an LLM feature real people used"
+      show: "A live demo or repo of an LLM app, with what it does and who used it"
+    - id: llm2
+      need: "Can make retrieval answer correctly, not just fluently"
+      show: "A RAG pipeline with a small eval set and the score before and after one improvement"
+  chal:
+    title: "Fix a weak retrieval answer"
+    brief: "Given a small document set and five questions the current pipeline gets wrong, improve chunking, retrieval or prompting so at least three come out right. Explain what changed and why."
+    deliverable: "Repo or notebook, a before/after table, and a half-page note"
+  ask:
+    - "Walk me through one wrong answer and how you found the cause."
+    - "What would you change first if the documents were ten times larger?"
+    - "How do you know the improvement isn't overfitting your five questions?"
+  learn:
+    - { name: "Hugging Face LLM course", url: "https://huggingface.co/learn/llm-course" }
+    - { name: "DeepLearning.AI short courses", url: "https://www.deeplearning.ai/short-courses/" }
+
+- id: evals
+  name: "Evals & quality"
+  kw: [eval, evals, evaluation, benchmark, "red team", "red-team", quality, hallucination, grading, "test set", "llm-as-judge", reliability]
+  claim: "I built an eval suite for ___ that catches ___ before it reaches users."
+  reqs:
+    - id: ev1
+      need: "Can turn 'is it good?' into numbers"
+      show: "An eval set with clear pass criteria and results for at least two model or prompt versions"
+    - id: ev2
+      need: "Finds failure modes others miss"
+      show: "A write-up of failures found by testing or red-teaming, with examples and fixes"
+  chal:
+    title: "Build a 20-case eval"
+    brief: "For a provided chatbot spec, write 20 test cases with pass criteria, run them against two prompt versions, and recommend one."
+    deliverable: "Eval file, results table, one-page recommendation"
+  ask:
+    - "Which of your test cases is most likely to be wrong itself, and why?"
+    - "When would you trust a model to grade another model?"
+    - "What did the eval make you change your mind about?"
+  learn:
+    - { name: "Inspect, open-source eval framework", url: "https://inspect.aisi.org.uk/" }
+    - { name: "OpenAI Evals on GitHub", url: "https://github.com/openai/evals" }
+
+- id: agents
+  name: "Agents & tool use"
+  kw: [agent, agents, agentic, "tool use", "function calling", mcp, workflow, automation, autonomous, orchestration, "multi-agent"]
+  claim: "I built an agent that uses ___ to ___ and handles ___ when a tool fails."
+  reqs:
+    - id: ag1
+      need: "Has built an agent that does a real task end to end"
+      show: "A repo or demo of an agent using tools or MCP, with a recorded run"
+    - id: ag2
+      need: "Makes agents safe and recoverable"
+      show: "How the agent handles tool errors, limits and permissions, shown in code or a run log"
+  chal:
+    title: "Add one tool and one guardrail"
+    brief: "Extend a small provided agent with one new tool and one guardrail that stops a harmful or costly action. Show a run where the guardrail fires."
+    deliverable: "Repo diff, run log, short note"
+  ask:
+    - "Where would this agent do damage if the model misbehaved?"
+    - "How do you decide between a workflow and a free-roaming agent?"
+    - "Show me a run that failed and what you changed."
+  learn:
+    - { name: "Hugging Face Agents course", url: "https://huggingface.co/learn/agents-course" }
+    - { name: "Model Context Protocol docs", url: "https://modelcontextprotocol.io" }
+
+- id: finetune
+  name: "Fine-tuning & training"
+  kw: [fine-tune, "fine-tuning", finetune, lora, qlora, training, pretraining, rlhf, dpo, distillation, pytorch, "hugging face", transformers]
+  claim: "I fine-tuned ___ on ___ and improved ___ from ___ to ___."
+  reqs:
+    - id: ft1
+      need: "Has trained or fine-tuned a model and measured the result"
+      show: "Training code or config, the dataset description and a before/after metric"
+    - id: ft2
+      need: "Knows when fine-tuning is the wrong answer"
+      show: "A comparison against prompting or retrieval on the same task, with costs"
+  chal:
+    title: "Prompt versus fine-tune memo"
+    brief: "Given a task and 200 labelled examples, decide whether to fine-tune, and back it with a quick experiment on a small open model or a reasoned estimate."
+    deliverable: "Notebook and a one-page decision memo"
+  ask:
+    - "What would convince you the gain is real and not leakage?"
+    - "What did the training run cost, and was it worth it?"
+    - "Which hyperparameter mattered most, and how do you know?"
+  learn:
+    - { name: "Practical Deep Learning (fast.ai)", url: "https://course.fast.ai/" }
+    - { name: "Hugging Face LLM course", url: "https://huggingface.co/learn/llm-course" }
+
+- id: ml
+  name: "ML engineering"
+  kw: [machine learning, "ml engineer", "ml engineering", model, scikit, sklearn, xgboost, "computer vision", nlp, forecasting, classification, recommendation, "deep learning", tensorflow]
+  claim: "I built a model that predicts ___ with ___ accuracy and shipped it to ___."
+  reqs:
+    - id: ml1
+      need: "Has taken a model from data to something that runs"
+      show: "A repo with training, evaluation and a way to run predictions"
+    - id: ml2
+      need: "Evaluates honestly"
+      show: "A held-out evaluation with a baseline and a note on where the model fails"
+  chal:
+    title: "Beat the baseline, honestly"
+    brief: "Given a small tabular dataset and a baseline model, improve it and explain whether the gain will hold on new data."
+    deliverable: "Notebook, metrics table, half-page note"
+  ask:
+    - "What's the simplest baseline you tried, and how close did it get?"
+    - "Where does the model fail, and who would that hurt?"
+    - "How would you know it got worse after launch?"
+  learn:
+    - { name: "Google Machine Learning Crash Course", url: "https://developers.google.com/machine-learning/crash-course" }
+    - { name: "Kaggle Learn", url: "https://www.kaggle.com/learn" }
+
+- id: data
+  name: "Data engineering"
+  kw: [data engineer, "data engineering", "data pipeline", "data pipelines", etl, elt, sql, dbt, spark, airflow, warehouse, bigquery, snowflake, postgres, kafka, "data quality"]
+  claim: "I built a pipeline that moves ___ from ___ to ___ every ___ and checks ___."
+  reqs:
+    - id: de1
+      need: "Builds pipelines that run on a schedule without babysitting"
+      show: "A repo with an orchestrated pipeline, tests and a run history or screenshot"
+    - id: de2
+      need: "Cares about data quality"
+      show: "Data checks that caught a real problem, and what happened next"
+  chal:
+    title: "Make a broken pipeline trustworthy"
+    brief: "Given a small pipeline that silently drops rows, find the bug, fix it and add a check that would have caught it."
+    deliverable: "Repo diff, test, short note"
+  ask:
+    - "What breaks first when data volume grows tenfold?"
+    - "How do you backfill without double-counting?"
+    - "Which data check has saved you the most pain?"
+  learn:
+    - { name: "Data Engineering Zoomcamp", url: "https://github.com/DataTalksClub/data-engineering-zoomcamp" }
+
+- id: mlops
+  name: "MLOps & infrastructure"
+  kw: [mlops, "ml ops", deployment, inference, serving, kubernetes, docker, gpu, latency, monitoring, "ci/cd", terraform, cloud, aws, gcp, azure, scaling]
+  claim: "I deployed ___ so it serves ___ requests at ___ latency and alerts on ___."
+  reqs:
+    - id: op1
+      need: "Can put a model behind an API that stays up"
+      show: "Deployment config and a working endpoint or recording, with latency or cost numbers"
+    - id: op2
+      need: "Monitors models in production"
+      show: "Dashboards, alerts or logs that track quality or drift, with one incident handled"
+  chal:
+    title: "Ship a model endpoint"
+    brief: "Containerise a provided small model, serve it behind an HTTP endpoint with a health check, and report p95 latency under a simple load test."
+    deliverable: "Dockerfile, service code, load-test results"
+  ask:
+    - "What would you cut first if the GPU bill doubled?"
+    - "How do you roll back a bad model?"
+    - "What do you alert on, and what do you deliberately not?"
+  learn:
+    - { name: "MLOps Zoomcamp", url: "https://github.com/DataTalksClub/mlops-zoomcamp" }
+
+- id: product
+  name: "AI product"
+  kw: [product manager, "product management", pm, roadmap, "user research", "go-to-market", discovery, prd, "product owner", strategy, adoption]
+  claim: "I led ___, an AI feature that changed ___ for ___ users."
+  reqs:
+    - id: pr1
+      need: "Has shipped an AI feature and measured what it changed"
+      show: "A case write-up or PRD with the problem, decision, launch and a before/after metric"
+    - id: pr2
+      need: "Knows where AI should not be used"
+      show: "A decision where they cut, limited or redesigned an AI feature, and why"
+  chal:
+    title: "Spec an AI feature in two hours"
+    brief: "For a provided product and user complaint, write a one-page spec: the job to be done, what the model does, how quality is measured, and what happens when it's wrong."
+    deliverable: "One-page spec with success metrics and failure handling"
+  ask:
+    - "What metric would make you kill this feature?"
+    - "How did you get engineering and users to trust the evals?"
+    - "Where did the model surprise you after launch?"
+  learn:
+    - { name: "People + AI Guidebook (Google PAIR)", url: "https://pair.withgoogle.com/guidebook/" }
+    - { name: "Elements of AI (free, EU)", url: "https://www.elementsofai.com/" }
+
+- id: prompt
+  name: "Prompt & workflow design"
+  kw: [prompt, prompting, "prompt engineer", "prompt engineering", "ai workflow", "no-code", automation, zapier, "make.com", "n8n", "ai operations", "ai ops", "content", copilot]
+  claim: "I designed a prompt or workflow that turned ___ into ___ and saves ___ hours a week."
+  reqs:
+    - id: pw1
+      need: "Turns a messy task into a reliable AI workflow"
+      show: "The prompts or workflow, sample inputs and outputs, and how often it fails"
+    - id: pw2
+      need: "Measures time or quality saved"
+      show: "Before/after numbers from real use, even rough ones"
+  chal:
+    title: "Automate one real chore"
+    brief: "Given ten example inputs from a provided process, build a prompt or no-code workflow that handles at least eight correctly, and list the two it gets wrong."
+    deliverable: "Prompt or workflow export, results table, short note"
+  ask:
+    - "Which input breaks your workflow, and what happens then?"
+    - "How do people know when not to trust the output?"
+    - "What did you try that didn't work?"
+  learn:
+    - { name: "Prompt engineering guide (Anthropic docs)", url: "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/overview" }
+    - { name: "DeepLearning.AI short courses", url: "https://www.deeplearning.ai/short-courses/" }
+
+- id: policy
+  name: "AI policy, safety & compliance"
+  kw: [policy, governance, compliance, "ai act", gdpr, safety, risk, ethics, "responsible ai", audit, legal, regulation, privacy]
+  claim: "I assessed ___ against ___ and changed ___ as a result."
+  reqs:
+    - id: po1
+      need: "Can apply AI rules to a real system"
+      show: "A risk or compliance assessment of an actual AI system, with the decisions it led to"
+    - id: po2
+      need: "Explains risk to builders without blocking them"
+      show: "A guideline, checklist or training they wrote that a team actually used"
+  chal:
+    title: "Classify a system under the EU AI Act"
+    brief: "For a provided product description, decide its risk category under the EU AI Act, list the obligations that follow, and name the cheapest change that would lower the risk."
+    deliverable: "Two-page memo"
+  ask:
+    - "Where is your classification most likely to be challenged?"
+    - "Which obligation is hardest for a startup, and how would you meet it?"
+    - "When did you say yes to something risky, and why?"
+  learn:
+    - { name: "EU AI Act Explorer", url: "https://artificialintelligenceact.eu/" }
+    - { name: "Elements of AI (free, EU)", url: "https://www.elementsofai.com/" }
+
+- id: design
+  name: "Design for AI"
+  kw: [designer, design, ux, ui, figma, "interaction design", "product design", "user experience", research, prototype, "conversational design"]
+  claim: "I designed ___ so people could ___ and understand when the AI was ___."
+  reqs:
+    - id: dz1
+      need: "Has designed an AI experience people could use"
+      show: "A case study or prototype showing the flow, including what users see when the AI is wrong"
+    - id: dz2
+      need: "Tests with real users"
+      show: "Findings from user tests of an AI feature and the changes they caused"
+  chal:
+    title: "Design the 'AI was wrong' moment"
+    brief: "For a provided AI assistant screen, design how users notice, correct and recover from a wrong answer. Two screens and a short rationale."
+    deliverable: "Two screens (any tool) and half a page of reasoning"
+  ask:
+    - "How does a user know how sure the AI is?"
+    - "What did testing change in your design?"
+    - "What would you never let the AI do without asking?"
+  learn:
+    - { name: "People + AI Guidebook (Google PAIR)", url: "https://pair.withgoogle.com/guidebook/" }

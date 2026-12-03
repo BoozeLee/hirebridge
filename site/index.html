@@ -1,157 +1,94 @@
 ---
 layout: default
+scripts: [/assets/js/home.js]
 ---
 <header class="hero felt">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <h1>Every CV is a bluff until it runs.</h1>
-      <p class="lede">{{ site.title }} connects AI companies and recruiters with candidates whose work has been <em>re-run</em>, not just read. Each claim comes with its own proof, and we run it before anyone books an interview.</p>
+      <h1>Show what you built. Get hired for it.</h1>
+      <p class="lede">{{ site.title }} connects people hiring in AI with people who build with it. Builders make a free <strong>proof card</strong> of their real work. Hiring teams turn a job post into the proof they want to see. Then a human decides.</p>
       <div class="ctas">
-        <a class="btn chip" href="#contact">I'm hiring</a>
-        <a class="btn ghost" href="#contact">I'm looking for work</a>
+        <a class="btn chip" href="{{ '/card/' | relative_url }}">Make my proof card</a>
+        <a class="btn ghost" href="{{ '/hire/' | relative_url }}">I'm hiring</a>
       </div>
-      <p class="note">Open source · free for candidates · three pilot seats open</p>
+      <p class="note">Free · two minutes · no account · nothing ranks you</p>
     </div>
-
     <div class="stage{% if site.hero_image %} has-art{% endif %}">
       {% if site.hero_image %}<img class="art" src="{{ site.hero_image | relative_url }}" alt="" width="1824" height="1024" fetchpriority="high">{% endif %}
-      <div class="fan" aria-hidden="true"><span></span><span></span></div>
-      <article class="claim-card" aria-label="Example verified claim">
-        <div class="corner" aria-hidden="true"><b>✓</b><small>S</small></div>
-        <p class="kicker">Claim</p>
-        <h2 class="claim-title">Built a RAG pipeline with evals</h2>
-        <dl class="facts">
-          <div><dt>Re-run</dt><dd>3 Dec, on a fresh copy of the repo</dd></div>
-          <div><dt>Checks</dt><dd>14 of 14 passed</dd></div>
-          <div><dt>Tamper test</dt><dd>We broke 5 files. The proof caught all 5.</dd></div>
-        </dl>
-        <p class="verdict big pass">✓ Pass</p>
-        <p class="sample">Sample candidate</p>
-      </article>
+      <div class="stage-card" id="sample-card"></div>
     </div>
   </div>
 </header>
 
 <section class="band paper" id="how">
   <div class="wrap">
-    <h2 class="section-title">A showdown takes three moves</h2>
-    <ol class="moves">
-      <li>
-        <span class="move">Claim.</span>
-        <p>A candidate says what they built and attaches a check that would fail if it weren't true. "I built the eval harness" comes with the tests that run it.</p>
-      </li>
-      <li>
-        <span class="move">Re-run.</span>
-        <p>{{ site.title }} copies their repo fresh, runs the check and keeps the result as evidence. Then it breaks files on purpose to see if the check notices.</p>
-      </li>
-      <li>
-        <span class="move">Shortlist.</span>
-        <p>Companies and recruiters see who passed, what was checked and how strong the proof is. No scores invented from keywords.</p>
-      </li>
-    </ol>
+    <h2 class="section-title">Two doors to the same table</h2>
+    <div class="doors">
+      <div class="door">
+        <h3>If you build with AI</h3>
+        <ol class="steps">
+          <li><b>Add one real project.</b> A repo, a demo, a notebook, a write-up. Code isn't required: product, eval, policy and design work count too.</li>
+          <li><b>Say what it proves</b> in one sentence, with a template to start from.</li>
+          <li><b>Share the link</b> in any application, DM or email. Then check it against a role to see what to build next.</li>
+        </ol>
+        <a class="btn dark" href="{{ '/card/' | relative_url }}">Make my proof card</a>
+      </div>
+      <div class="door">
+        <h3>If you're hiring</h3>
+        <ol class="steps">
+          <li><b>Paste your job post</b>, or one line: "someone who can ship evals for our LLM feature".</li>
+          <li><b>Get three proof requirements</b>, a two-hour work sample and a walkthrough scorecard.</li>
+          <li><b>Share the role link.</b> Candidates check their cards against it; you read proof instead of 300 CVs.</li>
+        </ol>
+        <a class="btn dark" href="{{ '/hire/' | relative_url }}">Turn a job post into proof</a>
+      </div>
+    </div>
   </div>
 </section>
 
-<section class="band felt" id="table">
+<section class="band felt" id="why">
   <div class="wrap">
     <div class="head">
-      <h2>Deal a hand</h2>
-      <p>Three candidates, three claims, cards face down. Press Showdown to run their proofs, then try to break the winners.</p>
+      <h2>CVs stopped working</h2>
+      <p>AI made applications free to write and impossible to trust. Both sides lose.</p>
     </div>
-    <div class="poker">
-      <div class="seats" id="seats-row"></div>
-      <div class="controls">
-        <button class="btn chip" id="show" type="button">Showdown</button>
-        <button class="btn ghost" id="tamper" type="button" disabled>Tamper with the winners</button>
-        <button class="btn ghost" id="reset" type="button">Shuffle up</button>
-      </div>
-      <p class="status" id="status" aria-live="polite"></p>
+    <div class="stats">
+      <div class="stat"><span class="num">300+</span><p>applications per hire on average, three times more than in 2021.</p><a href="https://www.ashbyhq.com/talent-trends-report/reports/emea-recruiter-productivity" target="_blank" rel="noopener">Ashby, 2026</a></div>
+      <div class="stat"><span class="num">65%</span><p>of hiring managers have caught applicants using AI dishonestly.</p><a href="https://www.greenhouse.com/newsroom/an-ai-trust-crisis-70-of-hiring-managers-trust-ai-to-make-faster-and-better-hiring-decisions-only-8-of-job-seekers-call-it-fair" target="_blank" rel="noopener">Greenhouse, 2025</a></div>
+      <div class="stat"><span class="num">18–22%</span><p>of job postings in a typical quarter are ghost jobs nobody means to fill.</p><a href="https://resumevera.com/blogs/ghost-jobs-how-many-are-real" target="_blank" rel="noopener">Greenhouse data, via Resumevera</a></div>
     </div>
-    <p class="small on-felt">Simulated hands, for play. The real output is in the engineers' section below.</p>
-  </div>
-  <script type="application/json" id="deal">{{ site.data.deal | jsonify }}</script>
-</section>
-
-<section class="band paper" id="seats">
-  <div class="wrap">
-    <h2 class="section-title">Who's at the table</h2>
-    <div class="ledger">
-      <table class="stack">
-        <thead><tr><th>Seat</th><th>Brings</th><th>Gets</th></tr></thead>
-        <tbody>
-          {% for s in site.data.seats %}
-          <tr>
-            <td data-l="Seat"><span class="suit{% if s.suit == '♦' %} red{% endif %}" aria-hidden="true">{{ s.suit }}</span> {{ s.seat }}</td>
-            <td data-l="Brings">{{ s.brings }}</td>
-            <td data-l="Gets">{{ s.gets }} <span class="tag {{ s.status }}">{{ s.tag }}</span></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    <p class="after">A proof card replaces "trust me" with "open this". A role link replaces 300 CVs with three things to check.</p>
   </div>
 </section>
 
-<section class="band felt" id="phrasebook">
-  <div class="wrap">
-    <div class="head">
-      <h2>The All-In phrasebook</h2>
-      <p>Unofficial. Their running jokes, translated into what they mean at this table.</p>
+<section class="band paper" id="ladder">
+  <div class="wrap ladder-wrap">
+    <div>
+      <h2 class="section-title">Start simple. Climb when it matters.</h2>
+      <p class="section-sub">Every claim on a card shows how much evidence stands behind it. Anyone can start at the bottom; each rung makes the card harder to ignore.</p>
     </div>
-    <dl class="phrases">
-      {% for p in site.data.phrasebook %}
-      <div class="phrase">
-        <dt>“{{ p.phrase }}”</dt>
-        <dd>{{ p.meaning }} <span class="tag {{ p.status }}">{% if p.status == 'live' %}Works today{% else %}Building next{% endif %}</span></dd>
-      </div>
-      {% endfor %}
-    </dl>
-  </div>
-</section>
-
-<section class="band paper" id="today">
-  <div class="wrap">
-    <h2 class="section-title">What runs today, and what's still in the deck</h2>
-    <p class="section-sub">We'd be a strange company to bluff about our own roadmap.</p>
-    <div class="tbl">
-      <table class="stack">
-        <thead><tr><th>Part</th><th>What it does</th><th>Status</th></tr></thead>
-        <tbody>
-          {% for r in site.data.roadmap %}
-          <tr><td data-l="Part">{{ r.part }}</td><td data-l="What it does">{{ r.does }}</td><td data-l="Status"><span class="tag {{ r.status }}">{% if r.status == 'live' %}Works today{% else %}Building next{% endif %}</span></td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    <ol class="ladder" id="ladder-list"></ol>
   </div>
 </section>
 
 <section class="band dark" id="engineers">
   <div class="wrap eng">
     <div class="eng-copy">
-      <h2>For engineers</h2>
-      <p>Under the felt is a Rust command-line tool and HTTP API. A claim is a list of shell commands with expected output; Showdown clones the repo, runs them (optionally in a locked-down container), stores exit codes and output, then mutates tracked files to measure how much of the repo the proof actually covers.</p>
-      <p>On the right is a real run against our own repo. The proof passed, and the tamper suite still flagged it as too thin. It calls everyone's bluff, the house included.</p>
-      {% assign h = site.data.hands | first %}
-      <p class="mini-label">A claim for an AI role looks like this</p>
-      <pre class="snippet"><code>{{ h.cmd | xml_escape }}</code></pre>
+      <h2>Under the felt</h2>
+      <p>The "Re-runnable" rung is powered by the open-source Showdown engine, a Rust command-line tool and API. It clones a repo, re-runs the candidate's command, records the result, then breaks files on purpose to see if the proof notices.</p>
+      <p>Here it is run against our own repo. The proof passed, and the engine still flagged it as too thin.</p>
       <a class="btn ghost" href="{{ site.repo }}">Read the code on GitHub</a>
     </div>
-    <figure class="term" aria-label="Terminal session: a claim about this repo is submitted, verified with Pass, then the tamper suite reports the proof only covers two files">
+    <figure class="term" aria-label="Terminal: a claim about this repo passes, then the tamper check reports it only covers two files">
       <div class="bar"><i></i><i></i><i></i><span>showdown · real output, our own repo</span></div>
 <pre><span class="p">$</span> showdown claim "I wrote the tamper suite" \
-    --candidate carol --repo github.com/BoozeLee/showdown \
-    --verify "grep -c 'pub fn run_tamper_suite' src/tamper.rs" --expect "1" \
-    --verify "test -f src/metrics.rs"
-<span class="dim">Claim submitted: claim-1796295632403-0</span>
-
+    --repo github.com/BoozeLee/showdown \
+    --verify "grep -c 'pub fn run_tamper_suite' src/tamper.rs" --expect "1"
 <span class="p">$</span> showdown verify claim-1796295632403-0
 Verification result: <span class="ok">Pass</span>
-
 <span class="p">$</span> showdown tamper claim-1796295632403-0
 Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
-<span class="warn">  the claim's verification commands do not read every
-  tracked file, so tampering with the rest would go unnoticed</span></pre>
+<span class="warn">  the proof doesn't read every tracked file</span></pre>
     </figure>
   </div>
 </section>
@@ -159,17 +96,15 @@ Tamper suite: <span class="bad">caught 0 of 6</span> applied mutations
 <section class="band felt" id="contact">
   <div class="wrap contact">
     <div>
-      <h2>Three seats open for pilot teams</h2>
-      <p class="lede">Hiring for AI or ML roles, or placing people who are? Run your next shortlist through {{ site.title }} with us. Candidates who want their work verified are welcome at the same table.</p>
+      <h2>Three pilot seats for AI teams</h2>
+      <p class="lede">Hiring for AI roles in Belgium, the Benelux or remote in Europe? We'll turn your next role into proof requirements with you and hand-pick the first cards. Builders with work to show are just as welcome.</p>
     </div>
     <div class="mailbox">
       <span class="addr" id="addr">{{ site.email }}</span>
       <div class="row">
-        <a class="btn chip" href="mailto:{{ site.email }}?subject=Showdown%20pilot%20(hiring)">Email: I'm hiring</a>
-        <a class="btn ghost dark" href="mailto:{{ site.email }}?subject=Showdown%20(candidate)">Email: I'm a candidate</a>
+        <a class="btn chip" href="mailto:{{ site.email }}?subject=Showdown%20pilot">Email about a pilot</a>
+        <button class="btn line" id="copy-addr" type="button">Copy address</button>
       </div>
-      <button class="link-btn" id="copy" type="button">Copy the address instead</button>
-      <span class="msg" id="msg" aria-live="polite"></span>
     </div>
   </div>
 </section>

@@ -1,7 +1,23 @@
 # Showdown
 
-*Every CV is a bluff until it runs.* Landing page: <https://boozelee.github.io/showdown/>
-(Jekyll source in [`site/`](site/)). Formerly HireBridge.
+**Show what you built. Get hired for it.** Showdown connects people hiring in AI
+with people who build with it: <https://boozelee.github.io/showdown/>
+
+- **Builders** make a free proof card of their real work (`/card/`): one sentence
+  per claim, a link to the work, and optionally a command anyone can re-run.
+- **Hiring teams** paste a job post (`/hire/`) and get three proof requirements,
+  a two-hour work sample and a walkthrough scorecard, then share a role link that
+  candidates check their cards against.
+- No accounts, no database, no tracking: cards and roles live inside their own
+  links. Nothing ranks or rejects people; humans decide. It is designed to stay
+  outside the EU AI Act's high-risk recruitment category, though that line is
+  not yet tested by regulators. `design/` holds the theme and hero-art notes.
+
+The site is a Jekyll app in [`site/`](site/); the AI-role library that drives
+every template and requirement is [`site/_data/areas.yml`](site/_data/areas.yml).
+Formerly HireBridge.
+
+## The engine
 
 A CLI and HTTP service for checking hiring claims against evidence that can be
 re-run: you submit a claim plus the shell commands that prove it, Showdown

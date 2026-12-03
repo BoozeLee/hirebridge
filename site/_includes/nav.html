@@ -6,11 +6,9 @@
       <span>{{ site.title }}</span>
     </a>
     <div class="links">
-      <a href="#how">How it works</a>
-      <a href="#table">Deal a hand</a>
-      <a href="#seats">Who's at the table</a>
-      <a href="#engineers">For engineers</a>
-      <a class="pill" href="#contact">Take a seat</a>
+      <a href="{{ '/card/' | relative_url }}"{% if page.url == '/card/' %} aria-current="page"{% endif %}>Make a proof card</a>
+      <a href="{{ '/hire/' | relative_url }}"{% if page.url == '/hire/' %} aria-current="page"{% endif %}>I'm hiring</a>
+      <a href="{{ '/#how' | relative_url }}">How it works</a>
     </div>
   </div>
 </nav>
